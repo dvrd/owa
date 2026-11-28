@@ -1087,13 +1087,19 @@ socket_signal_address_store :: proc(store: ^State_Store, jid: string) -> (string
 		domain = "s.whatsapp.net"
 	}
 
-	bare := fmt.aprintf("%s@%s", user, domain)
+	bare, allocation := strings.concatenate({user, "@", domain})
+	if allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = allocation}
+	}
 	defer delete(bare)
 
 	resolved := bare
 
 	if domain == "lid" {
-		key := fmt.aprintf("lid:%s", bare)
+		key, key_error := strings.concatenate({"lid:", bare})
+		if key_error != nil {
+			return "", {kind = .Allocation_Failed, allocation = key_error}
+		}
 		defer delete(key)
 
 		if target, have := state_store_get(store, .LID_Mapping, key); have {
@@ -1104,7 +1110,10 @@ socket_signal_address_store :: proc(store: ^State_Store, jid: string) -> (string
 				return "", {kind = .Protocol_Error}
 			}
 
-			reverse_key := fmt.aprintf("pn:%s", pn)
+			reverse_key, reverse_error := strings.concatenate({"pn:", pn})
+			if reverse_error != nil {
+				return "", {kind = .Allocation_Failed, allocation = reverse_error}
+			}
 			defer delete(reverse_key)
 
 			reverse, have_reverse := state_store_get(store, .LID_Mapping, reverse_key)
@@ -1117,12 +1126,21 @@ socket_signal_address_store :: proc(store: ^State_Store, jid: string) -> (string
 		}
 	}
 
-	at := strings.index_byte(resolved, '@')
+	address: string
 	if device == 0 {
-		return strings.clone(resolved), {}
+		address, allocation = strings.clone(resolved)
+	} else {
+		at := strings.index_byte(resolved, '@')
+		digits: [10]u8
+		suffix := fmt.bprintf(digits[:], "%d", device)
+		address, allocation = strings.concatenate({resolved[:at], ":", suffix, resolved[at:]})
 	}
 
-	return fmt.aprintf("%s:%d%s", resolved[:at], device, resolved[at:]), {}
+	if allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = allocation}
+	}
+
+	return address, {}
 }
 
 socket_lid_mapping_stage :: proc(store: ^State_Store, pn, lid: string) -> Socket_Error {

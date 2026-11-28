@@ -3,6 +3,7 @@ package whatsapp_test
 import wire_frames "../fixtures/message_transport"
 import "core:bytes"
 import "core:encoding/hex"
+import "core:mem"
 import "core:sync"
 import "core:testing"
 import "core:time"
@@ -862,4 +863,64 @@ download_private_voice_note_and_audio_attachment :: proc(t: ^testing.T) {
 	_, corrupt := wa.socket_download_media(&f.socket, &f.message, output[:])
 	testing.expect_value(t, corrupt.media.kind, .Encrypted_Hash_Mismatch)
 	testing.expect(t, bytes.equal(output[:3], dst[:]))
+}
+
+@(test)
+owned_media_decrypt_matches_the_copying_path_without_a_second_file_buffer :: proc(t: ^testing.T) {
+	plaintext: [100_000]u8
+
+	for &b, i in plaintext {
+		b = u8(i * 31 + i / 251)
+	}
+
+	storage := make([]u8, len(plaintext) + 64)
+	defer delete(storage)
+
+	n, metadata, encryption := wa.media_encrypt(storage, plaintext[:], .Document, [32]u8{0 = 7, 31 = 9})
+	assert(encryption.kind == .None)
+	encrypted := storage[:n]
+	expected := make([]u8, len(plaintext))
+	defer delete(expected)
+
+	_, copying := wa.media_decrypt(expected, encrypted, .Document, metadata)
+	assert(copying.kind == .None && bytes.equal(expected, plaintext[:]))
+
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator)
+	defer mem.tracking_allocator_destroy(&tracker)
+
+	owned := bytes.clone(encrypted)
+	defer delete(owned)
+
+	actual := make([]u8, len(plaintext))
+	defer delete(actual)
+
+	// A wrong plaintext hash is detected after decrypting and leaves dst alone.
+	damaged := metadata
+	damaged.file_sha256[0] ~= 1
+	rejected := bytes.clone(encrypted)
+	defer delete(rejected)
+
+	context.allocator = mem.tracking_allocator(&tracker)
+	_, mismatch := wa.media_decrypt_owned(actual, rejected, .Document, damaged)
+	testing.expect_value(t, mismatch.kind, wa.Media_Error_Kind.File_Hash_Mismatch)
+	testing.expect(t, actual[0] == 0 && actual[len(actual) - 1] == 0)
+	size, err := wa.media_decrypt_owned(actual, owned, .Document, metadata)
+	testing.expect(t, err.kind == .None && size == len(plaintext))
+	testing.expect(t, bytes.equal(actual, plaintext[:]))
+	// Nothing close to the file size was allocated on the owned path.
+	testing.expect(t, tracker.peak_memory_allocated < 4096)
+
+	// The consumed buffer no longer holds the file in either form.
+	cipher_size := len(owned) - 10
+
+	for buffer in ([][]u8{owned[:cipher_size], rejected[:cipher_size]}) {
+		clear := true
+
+		for b in buffer {
+			clear = clear && b == 0
+		}
+
+		testing.expect(t, clear)
+	}
 }

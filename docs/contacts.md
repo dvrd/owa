@@ -42,10 +42,30 @@ the matching credentials and prekeys from the same checkpoint. The bot-mesa
 utility provides this operation as `session export-v0.2 PARENT`.
 
 The export preserves the authenticated contact cursor, names, Signal sessions,
-pending ciphertext, and message deduplication timestamps. Its return count
-reports deferred profile-history downloads omitted from the legacy copy. Their
-references stay in the original. After the old version goes online, its working
-files are the authoritative session for the next upgrade.
+pending ciphertext, and message deduplication timestamps. Every record kind has
+one reviewed outcome in `STATE_RECORD_V0_2_DISPOSITIONS`. Adding a kind without
+an entry there fails to compile.
+
+| Record kinds | In the legacy copy |
+|---|---|
+| Sessions, sender keys and memberships, identities, LID mappings, consumed prekeys, outbound messages and content, inbox messages, retry counts, captured messages, contact names and profiles, contact sync keys, contact index MACs | Copied unchanged. |
+| Processed-message markers | A nine-byte history receipt becomes its eight-byte timestamp. The old version still deduplicates the message. It no longer knows the marker came from a history receipt. |
+| Contact sync state | `contacts-cursor` is saved as `cursor` and `server-version` as `required-version`. `ready` is copied. The `contacts-key-id` hint is dropped. It has no v0.2 form, and the current version also deletes it at the next completed sync. |
+| Pending profile history | Omitted. Names already imported stay available. The downloads do not resume in the old version. |
+| Chat history cursors | Omitted. History requests in a later upgrade start from saved outbound content or an explicit cursor until new messages arrive. |
+| Private audio | Omitted. Saved private audio messages can be loaded only from the original. |
+| Peer activity | Omitted. These last-use times exist only when `Socket_Config.peer_record_retention` is set, and the old version keeps every record forever. |
+
+The returned count is the number of pending profile-history records left out.
+It does not count the other omitted kinds or the dropped key hint. A count of
+zero means no profile download was pending. It does not mean the copy is
+lossless. Every omitted record stays in the original snapshot, which the export
+never modifies. After the old version goes online, its working files are the
+authoritative session for the next upgrade.
+
+The numeric tag of each record kind and of each stored prekey status is part of
+the file format. The values are written explicitly in `src/state_store.odin`
+and `src/auth.odin` and are never renumbered or reused.
 
 ## Private chat history
 

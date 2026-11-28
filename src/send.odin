@@ -105,11 +105,10 @@ socket_groups_decode :: proc(
 			return {}, {kind = .Protocol_Error}
 		}
 
-		jid := strings.clone(group_id)
-
-		if !strings.contains(group_id, "@") {
-			delete(jid)
-			jid = fmt.aprintf("%s@g.us", group_id)
+		suffix := "" if strings.contains(group_id, "@") else "@g.us"
+		jid, allocation := strings.concatenate({group_id, suffix})
+		if allocation != nil {
+			return {}, {kind = .Allocation_Failed, allocation = allocation}
 		}
 
 		if !group_jid_valid(jid) {
@@ -122,15 +121,21 @@ socket_groups_decode :: proc(
 			return {}, {kind = .Protocol_Error}
 		}
 
-		subject_copy := strings.clone(subject)
+		subject_copy, subject_error := strings.clone(subject)
+		if subject_error != nil {
+			delete(jid)
+			return {}, {kind = .Allocation_Failed, allocation = subject_error}
+		}
 
 		if _, err := append(&groups, {jid = jid, subject = subject_copy}); err != nil {
 			delete(jid)
 			delete(subject_copy)
-			return {}, {kind = .Protocol_Error}
+			return {}, {kind = .Allocation_Failed, allocation = err}
 		}
 
-		seen[jid] = true
+		if _, err := map_insert(&seen, jid, true); err != nil {
+			return {}, {kind = .Allocation_Failed, allocation = err}
+		}
 	}
 
 	success = true
@@ -239,14 +244,23 @@ socket_group_metadata_decode :: proc(
 	doc: Binary_Document,
 	jid, id: string,
 ) -> Socket_Error {
-	result.jid = strings.clone(jid)
+	owned_jid, allocation := strings.clone(jid)
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
+
+	result.jid = owned_jid
 	_, measured := group_metadata_decode(doc.root, result.jid, id, nil)
 
 	if measured.kind != .None && measured.kind != .Destination_Undersized {
 		return {kind = .Protocol_Error}
 	}
 
-	result.participants = make([]Group_Participant, measured.required_participants)
+	result.participants, allocation = make([]Group_Participant, measured.required_participants)
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
+
 	metadata, decoded := group_metadata_decode(doc.root, result.jid, id, result.participants)
 
 	if decoded.kind != .None {
@@ -359,19 +373,14 @@ socket_send_group :: proc(
 
 	mode := metadata.metadata.addressing_mode
 	me := cast(string)socket.auth.account.jid[:socket.auth.account.jid_size]
-	self_lid_copy := ""
-	defer delete(self_lid_copy)
-
 	if mode == "lid" {
 		lid, found := state_store_get(socket.store, .LID_Mapping, "self")
 		if !found {
 			return "", {kind = .Invalid_State}
 		}
 
-		// Queries can replace the state store. Keep this copy until the whole
-		// send finishes, beyond the lifetime of this conditional block.
-		self_lid_copy = strings.clone(cast(string)lid)
-		me = self_lid_copy
+		// Resolve this borrowed value to an owned address before the next query.
+		me = cast(string)lid
 	}
 
 	canonical_me, canonical_err := socket_signal_address(socket, me)
@@ -401,58 +410,50 @@ socket_group_device_select :: proc(
 	[]string,
 	Socket_Error,
 ) {
-	if !device_user_jid_valid(only_device, true) {
+	defer {
 		for jid in devices {
 			delete(jid)
 		}
 
 		delete(devices)
+	}
+
+	if !device_user_jid_valid(only_device, true) {
 		return nil, {kind = .Invalid_Config}
 	}
 
 	requested, e := socket_signal_address(socket, only_device)
 	if e.kind != .None {
-		for jid in devices {
-			delete(jid)
-		}
-
-		delete(devices)
 		return nil, e
 	}
 	defer delete(requested)
 
-	selected := ""
-	for jid in devices {
+	selected := -1
+	for jid, index in devices {
 		canonical, canonical_err := socket_signal_address(socket, jid)
 
 		if canonical_err.kind != .None {
-			for item in devices {
-				delete(item)
-			}
-
-			delete(devices)
 			return nil, canonical_err
 		}
 
 		if canonical == requested {
-			delete(selected)
-			selected = strings.clone(jid)
+			selected = index
 		}
 
 		delete(canonical)
 	}
 
-	for jid in devices {
-		delete(jid)
-	}
-
-	delete(devices)
-	if selected == "" {
+	if selected < 0 {
 		return nil, {kind = .Invalid_Config}
 	}
 
-	selected_devices := make([]string, 1)
-	selected_devices[0] = selected
+	selected_devices, allocation := make([]string, 1)
+	if allocation != nil {
+		return nil, {kind = .Allocation_Failed, allocation = allocation}
+	}
+
+	selected_devices[0] = devices[selected]
+	devices[selected] = ""
 	return selected_devices, {}
 }
 
@@ -680,7 +681,7 @@ socket_group_sender_stage :: proc(
 		}
 	}
 
-	return {}
+	return socket_peer_touch(socket, socket.store, PEER_ACTIVITY_SENDER_KEY, key_name)
 }
 
 socket_group_stanza_wire :: proc(
@@ -1148,7 +1149,7 @@ socket_stage_session :: proc(
 		return {kind = .State_Failed, state = e}
 	}
 
-	return {}
+	return socket_peer_touch(socket, socket.store, PEER_ACTIVITY_SESSION, canonical)
 }
 
 socket_outgoing_session :: proc(
@@ -1303,7 +1304,11 @@ socket_group_devices :: proc(
 
 	me := cast(string)socket.auth.account.jid[:socket.auth.account.jid_size]
 	lid_bytes, have_lid := state_store_get(socket.store, .LID_Mapping, "self")
-	lid := strings.clone(cast(string)lid_bytes)
+	// Discovery IQs can replace the store while we are filtering its device lists.
+	lid, allocation := strings.clone(cast(string)lid_bytes)
+	if allocation != nil {
+		return nil, {kind = .Allocation_Failed, allocation = allocation}
+	}
 	defer delete(lid)
 
 	for start := 0; start < len(users); start += MAX_DEVICE_QUERY_USERS {
@@ -1314,8 +1319,11 @@ socket_group_devices :: proc(
 		}
 	}
 
-	result = make([]string, len(devices))
-	copy(result, devices[:])
+	result, allocation = slice.clone(devices[:])
+	if allocation != nil {
+		return nil, {kind = .Allocation_Failed, allocation = allocation}
+	}
+
 	delete(devices)
 	success = true
 
@@ -1348,7 +1356,10 @@ socket_group_users_collect :: proc(
 			domain = "s.whatsapp.net"
 		}
 
-		normalized := fmt.aprintf("%s@%s", user, domain)
+		normalized, allocation := strings.concatenate({user, "@", domain})
+		if allocation != nil {
+			return {kind = .Allocation_Failed, allocation = allocation}
+		}
 
 		if !device_user_jid_valid(normalized, false) {
 			delete(normalized)
@@ -1357,8 +1368,12 @@ socket_group_users_collect :: proc(
 
 		if slice.contains(users^[:], normalized) {
 			delete(normalized)
-		} else {
-			append(users, normalized)
+			continue
+		}
+
+		if _, err := append(users, normalized); err != nil {
+			delete(normalized)
+			return {kind = .Allocation_Failed, allocation = err}
 		}
 	}
 
@@ -1383,8 +1398,18 @@ socket_group_devices_append :: proc(
 			continue
 		}
 
-		if !slice.contains(devices^[:], jid) {
-			append(devices, strings.clone(jid))
+		if slice.contains(devices^[:], jid) {
+			continue
+		}
+
+		owned_jid, allocation := strings.clone(jid)
+		if allocation != nil {
+			return {kind = .Allocation_Failed, allocation = allocation}
+		}
+
+		if _, err := append(devices, owned_jid); err != nil {
+			delete(owned_jid)
+			return {kind = .Allocation_Failed, allocation = err}
 		}
 	}
 
@@ -1398,7 +1423,10 @@ socket_group_devices_batch :: proc(
 	me, lid: string,
 	have_lid: bool,
 ) -> Socket_Error {
-	query_buffer := make([]u8, 65536)
+	query_buffer, allocation := make([]u8, 65536)
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
 	defer delete(query_buffer)
 
 	id_buffer: [128]u8
@@ -1425,7 +1453,10 @@ socket_group_devices_batch :: proc(
 		return {kind = .Device_Failed, device = measured}
 	}
 
-	storage := make([]Remote_Device, measured.required)
+	storage, storage_error := make([]Remote_Device, measured.required)
+	if storage_error != nil {
+		return {kind = .Allocation_Failed, allocation = storage_error}
+	}
 	defer delete(storage)
 
 	count, parsed := devices_response_decode(doc.root, batch, id, storage)
@@ -1606,6 +1637,7 @@ socket_send_primary_device_message :: proc(
 	defer free(staged)
 
 	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
 	if err := socket_stage_session(staged, encryption_jid, session); err.kind != .None {
 		return err
 	}

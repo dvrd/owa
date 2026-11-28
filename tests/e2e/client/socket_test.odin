@@ -224,3 +224,134 @@ query_deadline_preserves_partial_noise_envelopes :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// Records the deadline each transport callback receives from the socket.
+// context.user_ptr carries the watch, so the peer stays the callbacks' data.
+Deadline_Watch :: struct {
+	read:                            wire_frames.Read,
+	write:                           wire_frames.Write,
+	write_delay:                     time.Duration,
+	write_deadlines, read_deadlines: [dynamic]time.Time,
+	// The socket's history deadline as each callback saw it.
+	history_deadlines:               [dynamic]time.Time,
+	// Clock readings around the first write.
+	write_entered, write_returned:   time.Time,
+}
+
+deadline_watch_install :: proc(watch: ^Deadline_Watch, peer: ^Send_Peer) {
+	watch.read = peer.socket.websocket.read
+	watch.write = peer.socket.websocket.write
+	peer.socket.websocket.read = deadline_watch_read
+	peer.socket.websocket.write = deadline_watch_write
+}
+
+deadline_watch_reset :: proc(watch: ^Deadline_Watch) {
+	clear(&watch.write_deadlines)
+	clear(&watch.read_deadlines)
+	clear(&watch.history_deadlines)
+}
+
+deadline_watch_destroy :: proc(watch: ^Deadline_Watch) {
+	delete(watch.write_deadlines)
+	delete(watch.read_deadlines)
+	delete(watch.history_deadlines)
+}
+
+deadline_watch_write :: proc(data: rawptr, payload: []u8, deadline: time.Time) -> surf.WebSocket_Error {
+	watch := cast(^Deadline_Watch)context.user_ptr
+	peer := cast(^Send_Peer)data
+	entered := time.now()
+	append(&watch.write_deadlines, deadline)
+	append(&watch.history_deadlines, peer.socket.history_deadline)
+	err := watch.write(data, payload, deadline)
+	time.sleep(watch.write_delay)
+
+	if len(watch.write_deadlines) == 1 {
+		watch.write_entered = entered
+		watch.write_returned = time.now()
+	}
+
+	return err
+}
+
+deadline_watch_read :: proc(
+	data: rawptr,
+	dst: []u8,
+	deadline: time.Time,
+) -> (
+	surf.WebSocket_Message_Kind,
+	int,
+	surf.WebSocket_Error,
+) {
+	watch := cast(^Deadline_Watch)context.user_ptr
+	peer := cast(^Send_Peer)data
+	append(&watch.read_deadlines, deadline)
+	append(&watch.history_deadlines, peer.socket.history_deadline)
+
+	return watch.read(data, dst, deadline)
+}
+
+// The peer answers a media-connection IQ with a result carrying the same ID.
+DEADLINE_QUERY :: wa.Binary_Node {
+	tag = "iq",
+	attrs = {{"id", "deadline"}, {"type", "set"}, {"xmlns", "w:m"}, {"to", "s.whatsapp.net"}},
+}
+
+@(test)
+ordinary_query_starts_a_fresh_response_interval_after_a_slow_write :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	watch := Deadline_Watch{write_delay = 20 * time.Millisecond}
+	defer deadline_watch_destroy(&watch)
+
+	deadline_watch_install(&watch, peer)
+	previous := context.user_ptr
+	context.user_ptr = &watch
+	defer context.user_ptr = previous
+
+	timeout := peer.socket.config.query_timeout
+	document, err := wa.socket_query(&peer.socket, DEADLINE_QUERY)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, err.kind, wa.Socket_Error_Kind.None)
+	testing.expect(t, !peer.failed && peer.socket.phase == .Online)
+	id, _ := wa.node_attr(document.root, "id")
+	testing.expect_value(t, id, "deadline")
+
+	if !testing.expect(t, len(watch.write_deadlines) == 1 && len(watch.read_deadlines) >= 1) {
+		return
+	}
+
+	write, read := watch.write_deadlines[0], watch.read_deadlines[0]
+	// The write interval starts before the write. The response interval starts
+	// after it returns, so the whole query may wait up to two intervals.
+	testing.expect(t, time.diff(watch.write_entered, write) <= timeout)
+	testing.expect(t, time.diff(watch.write_returned, read) >= timeout)
+	testing.expect(t, read._nsec > write._nsec)
+
+	for deadline in watch.read_deadlines {
+		testing.expect_value(t, deadline, read)
+	}
+
+	for seen in watch.history_deadlines {
+		testing.expect_value(t, seen, time.Time{})
+	}
+}
+
+@(test)
+ordinary_response_timeout_fails_the_socket :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	// The peer queues its reply but never announces it on the idle pipe.
+	send_peer_use_pipe(peer)
+	peer.socket.config.query_timeout = 50 * time.Millisecond
+	document, err := wa.socket_query(&peer.socket, DEADLINE_QUERY)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, err.kind, wa.Socket_Error_Kind.Query_Timeout)
+	testing.expect(t, !peer.failed)
+	testing.expect_value(t, peer.socket.phase, wa.Socket_Phase.Failed)
+	testing.expect_value(t, peer.socket.last_error.kind, wa.Socket_Error_Kind.Query_Timeout)
+}

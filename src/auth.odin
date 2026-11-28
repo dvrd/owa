@@ -558,10 +558,12 @@ PREKEY_STORE_MAGIC :: cast(string)"ODWPREK\x00"
 MAX_PREKEY_STORE_SIZE ::
 	8 + 2 + 32 + 4 + 8 + 2 + 4 + 2 + 2 + MAX_PREKEY_REQUEST_ID_SIZE + MAX_STORED_PREKEYS * 69 + 32
 
+// These values are the one-byte key statuses in saved prekey stores. Never
+// renumber or reuse one.
 Prekey_Status :: enum u8 {
-	Unpublished,
-	Pending,
-	Published,
+	Unpublished = 0,
+	Pending     = 1,
+	Published   = 2,
 }
 
 One_Time_Prekey :: struct {
