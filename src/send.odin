@@ -681,7 +681,7 @@ socket_group_sender_stage :: proc(
 		}
 	}
 
-	return {}
+	return socket_peer_touch(socket, socket.store, PEER_ACTIVITY_SENDER_KEY, key_name)
 }
 
 socket_group_stanza_wire :: proc(
@@ -1149,7 +1149,7 @@ socket_stage_session :: proc(
 		return {kind = .State_Failed, state = e}
 	}
 
-	return {}
+	return socket_peer_touch(socket, socket.store, PEER_ACTIVITY_SESSION, canonical)
 }
 
 socket_outgoing_session :: proc(
@@ -1637,6 +1637,7 @@ socket_send_primary_device_message :: proc(
 	defer free(staged)
 
 	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
 	if err := socket_stage_session(staged, encryption_jid, session); err.kind != .None {
 		return err
 	}

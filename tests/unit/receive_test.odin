@@ -3,8 +3,11 @@ package whatsapp_test
 import wire_frames "../fixtures/message_transport"
 import "core:bytes"
 import "core:crypto"
+import "core:encoding/endian"
 import "core:fmt"
+import "core:strings"
 import "core:testing"
+import "core:time"
 import test_fixtures "../fixtures/client"
 import "shared:surf"
 import wa "shared:whatsapp"
@@ -1532,4 +1535,257 @@ private_audio_capture_evicts_oldest_and_preserves_inbox_on_save_failure :: proc(
 		t,
 		e.kind == .None && oldest == nil && retained == wa.MAX_CAPTURED_PRIVATE_AUDIO,
 	)
+}
+
+retention_reload :: proc(f: ^test_fixtures.Negative_Ack_Fixture, store: ^wa.State_Store) {
+	assert(wa.state_store_load(store, f.path, f.store.identity).kind == .None)
+}
+
+@(test)
+prune_gives_up_a_send_left_unacknowledged_past_the_replay_window :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	created, known := wa.socket_outbound_created(&f.store, "owned-id")
+	assert(known)
+	// The boundary is strict: a send created exactly at the cutoff is kept.
+	testing.expect(t, !wa.socket_outbound_expired(&f.store, "owned-id", created))
+	testing.expect(t, wa.socket_outbound_expired(&f.store, "owned-id", created + 1))
+	testing.expect(t, !wa.socket_outbound_expired(&f.store, "absent", created + 1))
+
+	old_counter: [9]u8
+	old_counter[0] = 2
+	endian.unchecked_put_u64be(old_counter[1:], 1)
+	assert(wa.state_store_set(&f.store, .Retry_Count, "out:owned-id|222:1@s.whatsapp.net", old_counter[:]).kind == .None)
+	// A pending send without retained content has no recorded age.
+	assert(wa.state_store_set(&f.store, .Outbound_Message, "no-content", []u8{1, 2, 3}).kind == .None)
+	assert(wa.state_store_save(&f.store, f.path).kind == .None)
+
+	window := time.Duration(wa.SOCKET_REPLAY_RETENTION_SECONDS) * time.Second
+	at_cutoff := time.unix(i64(created), 0)
+	assert(wa.socket_prune_state(&f.socket, time.time_add(at_cutoff, window)).kind == .None)
+	_, pending := wa.state_store_get(&f.store, .Outbound_Message, "owned-id")
+	_, counter := wa.state_store_get(&f.store, .Retry_Count, "out:owned-id|222:1@s.whatsapp.net")
+	testing.expect(t, pending && counter, "an unexpired send must keep its wire and retry counter")
+
+	assert(wa.socket_prune_state(&f.socket, time.time_add(at_cutoff, window + time.Second)).kind == .None)
+	reopened: wa.State_Store
+	defer wa.state_store_clear(&reopened)
+
+	retention_reload(f, &reopened)
+
+	for store in ([]^wa.State_Store{&f.store, &reopened}) {
+		_, wire := wa.state_store_get(store, .Outbound_Message, "owned-id")
+		_, content := wa.state_store_get(store, .Outbound_Content, "owned-id")
+		_, retries := wa.state_store_get(store, .Retry_Count, "out:owned-id|222:1@s.whatsapp.net")
+		_, unaged := wa.state_store_get(store, .Outbound_Message, "no-content")
+		testing.expect(t, !wire && !content && !retries, "the expired send left records behind")
+		testing.expect(t, unaged, "a send without a recorded age must be kept")
+	}
+}
+
+@(test)
+prune_removes_consumed_prekey_markers_once_the_key_file_agrees :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	credentials, generated := wa.device_credentials_generate()
+	assert(generated == .None)
+	defer wa.device_credentials_clear(&credentials)
+
+	assert(wa.prekey_store_init(&f.prekeys, &credentials).kind == .None)
+	defer wa.prekey_store_clear(&f.prekeys)
+
+	assert(wa.prekey_store_generate(&f.prekeys, 2).kind == .None)
+	f.socket.config.prekey_path = fmt.aprintf("%s/prekeys", f.directory)
+	defer delete(f.socket.config.prekey_path)
+
+	// Key 1 is still in the key file. Key 7 is already gone from it.
+	for name in ([]string{"1", "7"}) {
+		assert(wa.state_store_set(&f.store, .Consumed_Prekey, name, []u8{1}).kind == .None)
+	}
+
+	assert(wa.state_store_save(&f.store, f.path).kind == .None)
+	now := time.now()
+	// The key file has unsaved changes, so no marker is settled yet.
+	assert(f.prekeys.durable_revision != f.prekeys.revision)
+	assert(wa.socket_prune_state(&f.socket, now).kind == .None)
+	_, unsettled := wa.state_store_get(&f.store, .Consumed_Prekey, "7")
+	testing.expect(t, unsettled)
+
+	// Marker 7 goes. The commit then removes key 1 from the key file, which
+	// settles marker 1 for the following prune.
+	assert(wa.prekey_store_save(f.socket.config.prekey_path, &f.prekeys).kind == .None)
+	assert(wa.socket_prune_state(&f.socket, now).kind == .None)
+	_, first_round := wa.state_store_get(&f.store, .Consumed_Prekey, "1")
+	_, removed := wa.state_store_get(&f.store, .Consumed_Prekey, "7")
+	testing.expect(t, first_round && !removed)
+	testing.expect(t, wa.prekey_store_get(&f.prekeys, 1) == nil && wa.prekey_store_get(&f.prekeys, 2) != nil)
+	testing.expect_value(t, f.prekeys.durable_revision, f.prekeys.revision)
+
+	assert(wa.socket_prune_state(&f.socket, now).kind == .None)
+	reopened: wa.State_Store
+	defer wa.state_store_clear(&reopened)
+
+	retention_reload(f, &reopened)
+	testing.expect_value(t, len(wa.state_store_kind_positions(&reopened, .Consumed_Prekey)), 0)
+	_, wire := wa.state_store_get(&reopened, .Outbound_Message, "owned-id")
+	testing.expect(t, wire)
+}
+
+@(test)
+staging_near_the_record_limit_drops_the_oldest_deduplication_markers :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	name: [16]u8
+	stamp: [8]u8
+	markers := wa.MAX_STATE_RECORDS - wa.SOCKET_RECORD_HEADROOM - len(f.store.records)
+
+	// Ascending names append to the index. Marker i was processed at second i + 1.
+	for index in 0 ..< markers {
+		endian.unchecked_put_u64be(stamp[:], u64(index + 1))
+		assert(wa.state_store_set(&f.store, .Processed_Message, fmt.bprintf(name[:], "m%07d", index), stamp[:]).kind == .None)
+	}
+
+	candidate: wa.State_Store
+	defer wa.state_store_clear(&candidate)
+
+	// Exactly at the headroom boundary nothing is dropped.
+	assert(wa.socket_store_clone(&candidate, &f.store).kind == .None)
+	testing.expect_value(t, len(candidate.records), len(f.store.records))
+	testing.expect_value(t, candidate.revision, f.store.revision)
+
+	assert(wa.state_store_set(&f.store, .Session, "one-more", []u8{1}).kind == .None)
+	before := len(f.store.records)
+	assert(wa.socket_store_clone(&candidate, &f.store).kind == .None)
+	testing.expect_value(t, len(f.store.records), before)
+	testing.expect_value(t, len(candidate.records), before - wa.SOCKET_MARKER_EVICTION_BATCH)
+	testing.expect_value(t, candidate.revision, f.store.revision + 1)
+
+	for index in ([]int{0, wa.SOCKET_MARKER_EVICTION_BATCH - 1, wa.SOCKET_MARKER_EVICTION_BATCH, markers - 1}) {
+		_, kept := wa.state_store_get(&candidate, .Processed_Message, fmt.bprintf(name[:], "m%07d", index))
+		testing.expect_value(t, kept, index >= wa.SOCKET_MARKER_EVICTION_BATCH)
+	}
+
+	_, session := wa.state_store_get(&candidate, .Session, "one-more")
+	_, wire := wa.state_store_get(&candidate, .Outbound_Message, "owned-id")
+	testing.expect(t, session && wire, "only deduplication markers may be dropped")
+	// The candidate now accepts the inserts a received message needs.
+	testing.expect_value(t, wa.state_store_set(&candidate, .Inbox_Message, "new", []u8{1}).kind, wa.State_Error_Kind.None)
+}
+
+@(test)
+oversized_retry_receipt_is_not_queued :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	defer {
+		for &document in f.socket.deferred_retries {
+			wa.binary_document_destroy(&document)
+		}
+
+		delete(f.socket.deferred_retries)
+	}
+
+	payload := make([]u8, wa.SOCKET_DEFERRED_RETRY_MAX_SIZE)
+	defer delete(payload)
+
+	attrs := []wa.Binary_Node_Attribute{{"id", "retry"}, {"type", "retry"}}
+
+	// The payload alone reaches the limit, so the encoded receipt exceeds it.
+	oversized := wa.socket_defer_retry(&f.socket, {tag = "receipt", attrs = attrs, content = payload})
+	testing.expect_value(t, oversized.kind, wa.Socket_Error_Kind.Queue_Full)
+	testing.expect_value(t, len(f.socket.deferred_retries), 0)
+	accepted := wa.socket_defer_retry(&f.socket, {tag = "receipt", attrs = attrs, content = payload[:len(payload) - 64]})
+	testing.expect_value(t, accepted.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(f.socket.deferred_retries), 1)
+}
+
+@(test)
+peer_records_unused_for_the_configured_period_are_evicted_and_pins_kept :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	ACTIVE :: "111@s.whatsapp.net"
+	IDLE :: "222@s.whatsapp.net"
+	retention := 30 * 24 * time.Hour
+	start := time.unix(1_800_000_000, 0)
+
+	records := []wa.State_Record {
+		{.Session, ACTIVE, {1}},
+		{.Session, IDLE, {2}},
+		{.Session, IDLE + "#0a0b", {3}},
+		{.Identity, ACTIVE, {4}},
+		{.Identity, IDLE, {5}},
+		{.Sender_Key, "123@g.us|" + ACTIVE, {6}},
+		{.Sender_Key, "123@g.us|" + IDLE, {7}},
+		{.Sender_Key_Membership, "123@g.us|" + IDLE, {8}},
+		{.Contact_Profile, ACTIVE, {'A'}},
+		{.Contact_Profile, IDLE, {'I'}},
+	}
+
+	for record in records {
+		assert(wa.state_store_set(&f.store, record.kind, record.name, record.data).kind == .None)
+	}
+
+	// With no period configured nothing is tracked and nothing is removed.
+	assert(wa.socket_peer_touch(&f.socket, &f.store, wa.PEER_ACTIVITY_SESSION, ACTIVE, start).kind == .None)
+	assert(wa.socket_prune_state(&f.socket, time.time_add(start, 10 * retention)).kind == .None)
+	testing.expect_value(t, len(wa.state_store_kind_positions(&f.store, .Peer_Activity)), 0)
+
+	for record in records {
+		_, found := wa.state_store_get(&f.store, record.kind, record.name)
+		testing.expect(t, found, record.name)
+	}
+
+	// The first prune with a period starts the clock for existing records.
+	f.socket.config.peer_record_retention = retention
+	assert(wa.socket_prune_state(&f.socket, start).kind == .None)
+	testing.expect_value(t, len(wa.state_store_kind_positions(&f.store, .Peer_Activity)), 6)
+	_, archive_tracked := wa.state_store_get(&f.store, .Peer_Activity, "s:" + IDLE + "#0a0b")
+	testing.expect(t, !archive_tracked)
+
+	// Within a day a second use does not rewrite the record.
+	revision := f.store.revision
+	assert(wa.socket_peer_touch(&f.socket, &f.store, wa.PEER_ACTIVITY_SESSION, ACTIVE, time.time_add(start, time.Hour)).kind == .None)
+	testing.expect_value(t, f.store.revision, revision)
+	later := time.time_add(start, 20 * 24 * time.Hour)
+
+	for entry in ([][2]string {
+		{wa.PEER_ACTIVITY_SESSION, ACTIVE},
+		{wa.PEER_ACTIVITY_SENDER_KEY, "123@g.us|" + ACTIVE},
+		{wa.PEER_ACTIVITY_PROFILE, ACTIVE},
+	}) {
+		assert(wa.socket_peer_touch(&f.socket, &f.store, entry[0], entry[1], later).kind == .None)
+	}
+
+	// An activity record whose target is gone is dropped at the next prune.
+	assert(wa.state_store_set(&f.store, .Peer_Activity, "s:333@s.whatsapp.net", []u8{0, 0, 0, 0, 255, 255, 255, 255}).kind == .None)
+	assert(wa.state_store_save(&f.store, f.path).kind == .None)
+
+	// Exactly one period after its last use a record is still kept.
+	assert(wa.socket_prune_state(&f.socket, time.time_add(start, retention)).kind == .None)
+	_, at_boundary := wa.state_store_get(&f.store, .Session, IDLE)
+	_, orphan := wa.state_store_get(&f.store, .Peer_Activity, "s:333@s.whatsapp.net")
+	testing.expect(t, at_boundary && !orphan)
+
+	assert(wa.socket_prune_state(&f.socket, time.time_add(start, retention + time.Second)).kind == .None)
+	reopened: wa.State_Store
+	defer wa.state_store_clear(&reopened)
+
+	retention_reload(f, &reopened)
+
+	for record in records {
+		_, found := wa.state_store_get(&reopened, record.kind, record.name)
+		idle := strings.contains(record.name, IDLE)
+		testing.expect_value(t, found, !idle || record.kind == .Identity)
+	}
+
+	testing.expect_value(t, len(wa.state_store_kind_positions(&reopened, .Peer_Activity)), 3)
+
+	settings, invalid := wa.socket_connect_settings({peer_record_retention = 24 * time.Hour})
+	testing.expect_value(t, invalid.kind, wa.Socket_Error_Kind.Invalid_Config)
+	settings, invalid = wa.socket_connect_settings({peer_record_retention = retention})
+	testing.expect(t, invalid.kind == .None && settings.peer_record_retention == retention)
 }

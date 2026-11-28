@@ -6,6 +6,37 @@
 
 Owa runs a WebSocket handle on a Surf client behind its synchronous socket API. Surf resolves the hostname, verifies TLS, upgrades the connection and reassembles WebSocket messages. Owa owns the WhatsApp frame envelope, Noise handshake, certificate pin and transport encryption. One pending read can survive a poll timeout or an HTTP worker wakeup. History queries retain their original deadline across unrelated messages. If that deadline expires between pieces of a WhatsApp envelope, owa returns `Query_Timeout` and resumes the envelope on the next read. A peer disconnect during the same envelope still fails the session. The socket uses WhatsApp’s encrypted keepalive IQs.
 
+### Query deadlines
+
+`Socket_Config.query_timeout` bounds each phase of an ordinary IQ separately. It defaults to 30 seconds. The write gets one interval measured from the start of the send. After the write returns, waiting for the response gets a fresh interval. A query can therefore take up to two intervals in total. When the response interval expires, `socket_query` returns `Query_Timeout` and the socket moves to `Failed`. Reconnect before sending again.
+
+A chat history call takes its own `timeout` and turns it into one absolute deadline for the whole operation. Every write and read inside the call receives that same instant, as long as it is earlier than the ordinary interval would allow. When it expires the call returns `Query_Timeout`, the socket stays `Online`, and the same request can be retried.
+
+Two orderings are fixed when more than one limit has passed.
+
+- `socket_tick` checks the prekey provisioning deadline before the session’s idle limit. If both have passed at the supplied time, it returns `Query_Timeout`. With only the idle limit passed it returns `Session_Failed` with `Connection_Lost`. The provisioning deadline expires at its exact instant. The idle limit, the keepalive interval plus five seconds, expires only once that much time has been exceeded. Both outcomes leave the socket `Failed`.
+- `socket_receive_while_waiting`, the loop behind synchronous queries, checks its deadline on entry. It returns `Query_Timeout` even when a complete envelope is already buffered, and that envelope stays in place for the next read. `socket_receive_wire` returns an envelope the transport already holds without consulting the deadline. It reports `Query_Timeout` only when it would have to wait for more input.
+
+### Session store size and retention
+
+A `State_Store` holds each record once. Staging a change clones the store by sharing every record with the original, so a received message costs a copy of the record list and the records it changes. Saving encodes straight into the temporary file through a 16 KiB buffer. Loading still reads the whole file before decoding it.
+
+The encoded snapshot is limited to 64 MiB by default. Pass `size_limit` to `state_store_init` or `state_store_load` to choose another limit in bytes for that store. A load refuses a file larger than the limit with `Limit_Exceeded`, a reload keeps the limit the store was opened with, and clones inherit it. A store holds at most 65,536 records.
+
+The hourly prune applies these rules.
+
+- Deduplication markers, retained outbound content and retry counters are dropped seven days after they were written.
+- A sent message the server has not acknowledged within seven days of its creation is given up. Its pending stanza, content and retry counters are removed, and it is no longer re-sent at login. A pending stanza without retained content has no recorded age and is kept.
+- A consumed-prekey marker is removed once the prekey file no longer holds that key.
+
+When a staged change finds fewer than 64 free record slots, it first drops the 4,096 oldest deduplication markers. A redelivery of one of those messages is then no longer recognized as a duplicate.
+
+Sessions, sender keys and contact profiles are kept forever unless `Socket_Config.peer_record_retention` is set. With a period set, owa records when each of them was last used, at most once a day per record. The hourly prune then removes a record unused for longer than the period. A session goes with its archived generations, and a sender key with its membership list. Records that existed before the period was set start their clock at the first prune. The period must be at least seven days, and `socket_connect_settings` returns `Invalid_Config` otherwise. Identity pins are never removed, so a peer whose session was evicted is still checked against its pinned key when it returns. After an eviction the next send to that peer fetches its keys and sets up a new session. A message the peer encrypted under the old session can no longer be decrypted and goes through the retry exchange. An evicted profile name is unavailable until that contact sends another message.
+
+Setting a period adds a record kind to the snapshot. A build from before this change cannot load a snapshot that contains it. `state_store_export_v0_2` leaves those records out.
+
+A retry receipt larger than 17,408 encoded bytes is not queued for a deferred resend, and at most 64 are queued. `media_download` decrypts inside the HTTP response buffer when the response owns its body, so a download holds the ciphertext and the caller's destination without a third full-size copy. A custom executor that lends its body keeps the copying path.
+
 Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The default uses platform trust. The socket returns `Invalid_Config` for client credentials or a TLS session cache on this API. Custom HTTP executors receive a `surf.Request`. Keep explicit roots alive through `socket_close`. Set `pool_media_downloads = true` before connecting to reuse a Surf HTTP client on the socket’s async runtime for online media downloads. Each descriptor sets its own ciphertext limit and owa verifies the ciphertext hash, MAC and plaintext hash. Provisioning downloads and custom executors keep their existing paths.
 
 | Source file | Functions |

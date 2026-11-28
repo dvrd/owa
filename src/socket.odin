@@ -90,6 +90,10 @@ Socket_Config :: struct {
 	observer_data:                      rawptr,
 	// Reuse HTTPS connections for online media downloads. TLS settings and roots must stay immutable until close.
 	pool_media_downloads:               bool,
+	// Remove a peer's sessions, a sender key or a contact profile once it has
+	// gone unused for this long. Zero keeps them forever. Identity pins are
+	// always kept. The period must be at least the seven-day replay window.
+	peer_record_retention:              time.Duration,
 }
 
 Socket_Event_Kind :: enum {
@@ -332,6 +336,11 @@ socket_connect_settings :: proc(config: Socket_Config) -> (Socket_Config, Socket
 	}
 
 	if settings.query_timeout < 0 {
+		return {}, {kind = .Invalid_Config}
+	}
+
+	if settings.peer_record_retention != 0 &&
+	   settings.peer_record_retention < SOCKET_REPLAY_RETENTION_SECONDS * time.Second {
 		return {}, {kind = .Invalid_Config}
 	}
 
