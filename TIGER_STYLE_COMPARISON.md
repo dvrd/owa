@@ -8,6 +8,7 @@ Three findings changed the comparison on reinspection. **First**, TigerBeetle of
 
 ## Reading paths
 
+- For the next audit, read the [follow-up findings and reproducible probes](research/tigerstyle/FOLLOW_UP_AUDIT.md). It covers recipient collection under allocation failure, historical readers, encoder work, idle maintenance, queue draining and query deadlines.
 - For the design argument, start with [memory budgeting](#how-tigerbeetle-budgets-memory), then read [the client SDK](#the-client-sdk) for a different allocation contract inside TigerBeetle itself.
 - For the application, follow [one transfer](#a-transfer-from-submission-to-reply) through replication and recovery, then [the storage engine](#what-the-storage-engine-actually-protects).
 - For our project, start with [the measurements](#measurements-on-the-odin-client) and [the proposed experiments](#what-i-would-change-first).
