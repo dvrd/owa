@@ -388,3 +388,102 @@ prekey_lifecycle_consumed_highest_id_may_be_absent_without_reuse :: proc(t: ^tes
 	testing.expect(t, wa.prekey_store_get(restored, 4) != nil)
 	testing.expect_value(t, restored.next_id, u32(5))
 }
+
+// A prekey file written out by hand with one key in each persisted status.
+// Status bytes are literals: 2 published, 1 pending, 0 unpublished.
+prekey_format_image :: proc(identity_public: [32]u8, statuses: [3]u8, version: u16 = 1) -> [dynamic]u8 {
+	image: [dynamic]u8
+	identity_public := identity_public
+	word: [8]u8
+	append(&image, "ODWPREK\x00")
+	endian.unchecked_put_u16be(word[:2], version)
+	append(&image, ..word[:2])
+	append(&image, ..identity_public[:])
+	endian.unchecked_put_u32be(word[:4], 4) // Next key ID.
+	append(&image, ..word[:4])
+	endian.unchecked_put_u64be(word[:], 5) // Revision.
+	append(&image, ..word[:])
+	append(&image, 0, 3) // Key count.
+	append(&image, 0, 0, 0, 2) // First pending key ID.
+	append(&image, 0, 1) // Pending key count.
+	append(&image, 0, 6) // Request ID size.
+	append(&image, "upload")
+
+	for status, i in statuses {
+		private := [32]u8{0 = 8, 1 = u8(i + 1), 31 = 0x40}
+		public := wa.signal_curve_public(private)
+		append(&image, 0, 0, 0, u8(i + 1), status)
+		append(&image, ..private[:])
+		append(&image, ..public[:])
+	}
+
+	digest: [32]u8
+	hash.hash_bytes_to_buffer(.SHA256, image[:], digest[:])
+	append(&image, ..digest[:])
+
+	return image
+}
+
+@(test)
+prekey_statuses_keep_their_saved_values_and_unknown_values_are_rejected :: proc(t: ^testing.T) {
+	f := prekey_lifecycle_fixture()
+	defer prekey_lifecycle_destroy(f)
+
+	restored := new(wa.Prekey_Store)
+	defer {
+		wa.prekey_store_clear(restored)
+		free(restored)
+	}
+
+	identity := f.store.identity_public
+	image := prekey_format_image(identity, {2, 1, 0})
+	defer delete(image)
+
+	testing.expect_value(t, len(image), 8 + 2 + 32 + 4 + 8 + 2 + 4 + 2 + 2 + 6 + 3 * 69 + 32)
+	assert(wa.prekey_store_decode(restored, image[:], &f.credentials).kind == .None)
+	testing.expect_value(t, restored.count, 3)
+	testing.expect_value(t, restored.keys[0].status, wa.Prekey_Status.Published)
+	testing.expect_value(t, restored.keys[1].status, wa.Prekey_Status.Pending)
+	testing.expect_value(t, restored.keys[2].status, wa.Prekey_Status.Unpublished)
+	testing.expect_value(t, len(wa.Prekey_Status), 3)
+	saved := make([]u8, len(image))
+	defer delete(saved)
+
+	size, encoded := wa.prekey_store_encode(saved, restored)
+	testing.expect(t, encoded.kind == .None && size == len(image))
+	testing.expect(t, bytes.equal(saved, image[:]), "saved bytes differ from the hand-built image")
+	// The same lifecycle reaches each status through the public operations.
+	// Decoding alone does not mark the store durable, as loading a file does.
+	restored.durable_revision = restored.revision
+	assert(prekey_lifecycle_ack(restored, "upload").kind == .None)
+	assert(wa.prekey_upload_prepare(restored, "second", 1).kind == .None)
+	assert(wa.prekey_store_generate(restored, 1).kind == .None)
+	size, encoded = wa.prekey_store_encode(saved, restored)
+	testing.expect_value(t, encoded.kind, wa.Prekey_Error_Kind.Destination_Undersized)
+	grown := make([]u8, size)
+	defer delete(grown)
+
+	_, encoded = wa.prekey_store_encode(grown, restored)
+	assert(encoded.kind == .None)
+	first_status := 8 + 2 + 32 + 4 + 8 + 2 + 4 + 2 + 2 + 6 + 4
+
+	for expected, i in ([]u8{2, 2, 1, 0}) {
+		testing.expect_value(t, grown[first_status + i * 69], expected)
+	}
+
+	for status in ([]u8{3, 255}) {
+		unknown := prekey_format_image(identity, {2, 1, status})
+		defer delete(unknown)
+
+		testing.expect_value(t, wa.prekey_store_decode(restored, unknown[:], &f.credentials).kind, .Invalid_Status)
+	}
+
+	for version in ([]u16{0, 2}) {
+		other := prekey_format_image(identity, {2, 1, 0}, version)
+		defer delete(other)
+
+		testing.expect_value(t, wa.prekey_store_decode(restored, other[:], &f.credentials).kind, .Unsupported_Version)
+	}
+
+	testing.expect_value(t, restored.count, 4)
+}

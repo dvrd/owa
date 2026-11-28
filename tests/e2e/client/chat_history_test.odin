@@ -398,3 +398,85 @@ history_budget_includes_the_outbound_write :: proc(t: ^testing.T) {
 	testing.expect(t, page == nil && peer.socket.phase == .Online && peer.socket.history_deadline == {})
 	testing.expect(t, peer.last_size > 0)
 }
+
+// Every deadline the transport saw during one history call must be the same
+// absolute instant, taken once inside the call.
+history_deadline_expect_single :: proc(
+	t: ^testing.T,
+	watch: ^Deadline_Watch,
+	before: time.Time,
+	timeout: time.Duration,
+) -> time.Time {
+	if !testing.expect(t, len(watch.write_deadlines) >= 1) {
+		return {}
+	}
+
+	outer := watch.write_deadlines[0]
+	testing.expect(t, time.diff(before, outer) >= timeout)
+	testing.expect(t, time.diff(watch.write_entered, outer) <= timeout)
+
+	for deadlines in ([3][]time.Time{watch.write_deadlines[:], watch.read_deadlines[:], watch.history_deadlines[:]}) {
+		for deadline in deadlines {
+			testing.expect_value(t, deadline, outer)
+		}
+	}
+
+	return outer
+}
+
+@(test)
+history_deadline_reaches_every_transport_call_unchanged_and_allows_a_retry :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	watch: Deadline_Watch
+	defer deadline_watch_destroy(&watch)
+
+	deadline_watch_install(&watch, peer)
+	previous := context.user_ptr
+	context.user_ptr = &watch
+	defer context.user_ptr = previous
+
+	// Both history timeouts are shorter than the ordinary query timeout.
+	peer.socket.config.query_timeout = time.Minute
+	peer.history_reply = proc(peer: ^Send_Peer, id: string) {send_peer_use_pipe(peer)}
+
+	before := time.now()
+	page, expired := wa.socket_fetch_chat_history(
+		&peer.socket,
+		"222@s.whatsapp.net",
+		timeout = 50 * time.Millisecond,
+	)
+	// An expired history deadline reports the timeout and keeps the socket.
+	testing.expect_value(t, expired.kind, wa.Socket_Error_Kind.Query_Timeout)
+	testing.expect(t, page == nil && peer.socket.history_request == nil && !peer.failed)
+	testing.expect_value(t, peer.socket.phase, wa.Socket_Phase.Online)
+	testing.expect_value(t, peer.socket.history_deadline, time.Time{})
+	first := history_deadline_expect_single(t, &watch, before, 50 * time.Millisecond)
+	testing.expect(t, time.diff(first, time.now()) >= 0, "the call returned before its deadline")
+
+	deadline_watch_reset(&watch)
+	peer.history_reply = proc(peer: ^Send_Peer, id: string) {
+		history_test_primary_reply(peer, id)
+		send_peer_announce(peer)
+	}
+
+	timeout := 10 * time.Second
+	before = time.now()
+	again, retry := wa.socket_fetch_chat_history(&peer.socket, "222@s.whatsapp.net", timeout = timeout)
+	after := time.now()
+	defer {
+		for message in again {
+			wa.socket_message_destroy(message)
+		}
+
+		delete(again)
+	}
+
+	testing.expect_value(t, retry.kind, wa.Socket_Error_Kind.None)
+	testing.expect(t, len(again) == 2 && !peer.failed)
+	testing.expect(t, len(watch.read_deadlines) >= 1)
+	second := history_deadline_expect_single(t, &watch, before, timeout)
+	testing.expect(t, time.diff(after, second) <= timeout && second != first)
+	testing.expect_value(t, peer.socket.history_deadline, time.Time{})
+}

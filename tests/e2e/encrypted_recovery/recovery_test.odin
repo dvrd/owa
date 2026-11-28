@@ -3,6 +3,7 @@ package main
 import wa "shared:whatsapp"
 import "core:bytes"
 import "core:os"
+import "core:strings"
 import "core:testing"
 
 unit_fixture :: proc() -> (^Fixture, string) {
@@ -312,4 +313,61 @@ recovery_socket_encrypted_send_and_inbound_positive_ack_control :: proc(_: ^test
 
 	socket_stage_run(directory, "control")
 	socket_verify_run(directory, "control")
+}
+
+// Seeds chosen so that together they witness every targeted event. Adding a
+// seed is always safe. Each one must pass on its own.
+REPLAY_SEEDS :: [?]u64{1, 2, 3, 4, 5, 6, 7, 8}
+
+replay_seed :: proc(t: ^testing.T, run: ^Replay_Run, seed: u64) -> bool {
+	directory := make_owned_directory()
+	defer {
+		assert(os.remove_all(directory) == nil)
+		delete(directory)
+	}
+
+	replay_run(run, seed, directory)
+	replay_close(run)
+
+	return testing.expectf(
+		t,
+		run.failure == "",
+		"outgoing replay seed %d failed: %s\ntrace:\n%s",
+		seed,
+		run.failure,
+		strings.to_string(run.trace),
+	)
+}
+
+@(test)
+recovery_seeded_outgoing_send_matches_the_model_and_replays :: proc(t: ^testing.T) {
+	witnessed: bit_set[Replay_Event]
+
+	for seed in REPLAY_SEEDS {
+		first, second: Replay_Run
+		defer replay_destroy(&first)
+
+		defer replay_destroy(&second)
+
+		if !replay_seed(t, &first, seed) || !replay_seed(t, &second, seed) {
+			return
+		}
+
+		// Ciphertext differs between the runs. The logical events must not.
+		testing.expectf(
+			t,
+			strings.to_string(first.trace) == strings.to_string(second.trace),
+			"seed %d produced two different traces:\n%s\n---\n%s",
+			seed,
+			strings.to_string(first.trace),
+			strings.to_string(second.trace),
+		)
+		testing.expect(t, !bytes.equal(first.first, second.first), "two runs produced the same ciphertext")
+		testing.expect(t, first.model.acks == 1 && first.acks_observed == 1)
+		witnessed += first.witnessed
+	}
+
+	for event in Replay_Event {
+		testing.expectf(t, event in witnessed, "no seed exercised %v", event)
+	}
 }

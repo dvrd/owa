@@ -5,7 +5,7 @@ import "core:encoding/endian"
 import "core:encoding/hex"
 import "core:fmt"
 import "core:log"
-import "core:mem"
+import "core:slice"
 import "core:strconv"
 import "core:strings"
 import "core:time"
@@ -279,6 +279,10 @@ socket_process_message :: proc(
 			if e := state_store_set(&candidate, .Contact_Profile, jid, transmute([]u8)profile);
 			   e.kind != .None {
 				return {}, {kind = .State_Failed, state = e}
+			}
+
+			if e := socket_peer_touch(socket, &candidate, PEER_ACTIVITY_PROFILE, jid); e.kind != .None {
+				return {}, e
 			}
 		}
 	}
@@ -1148,6 +1152,10 @@ socket_stage_group :: proc(
 		return {kind = .State_Failed, state = e}
 	}
 
+	if e := socket_peer_touch(socket, socket.store, PEER_ACTIVITY_SENDER_KEY, key); e.kind != .None {
+		return e
+	}
+
 	return {}
 }
 
@@ -1180,6 +1188,75 @@ socket_store_clone :: proc(destination, source: ^State_Store) -> Socket_Error {
 	if error := state_store_clone(destination, source, source.allocator); error.kind != .None {
 		return {kind = .State_Failed, state = error}
 	}
+
+	return socket_store_make_room(destination)
+}
+
+// A staged change may add this many records before the store refuses one.
+SOCKET_RECORD_HEADROOM :: 64
+// Markers dropped together when the headroom is gone.
+SOCKET_MARKER_EVICTION_BATCH :: MAX_STATE_RECORDS / 16
+
+// Deduplication markers are the only records that grow with message volume.
+// When the record limit is near, drop the oldest ones so the staged change can
+// still commit. A redelivery of an evicted message is no longer recognized.
+socket_store_make_room :: proc(store: ^State_Store) -> Socket_Error {
+	if len(store.records) + SOCKET_RECORD_HEADROOM <= MAX_STATE_RECORDS {
+		return {}
+	}
+
+	Marker :: struct {
+		timestamp: u64,
+		position:  u32,
+	}
+
+	positions := state_store_kind_positions(store, .Processed_Message)
+
+	if len(positions) == 0 {
+		return {}
+	}
+
+	markers, allocation := make([]Marker, len(positions))
+
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
+	defer delete(markers)
+
+	for position, at in positions {
+		data := store.records[position].data
+		markers[at].position = position
+
+		// A marker without a readable age can never expire. Drop it first.
+		if len(data) >= 8 {
+			markers[at].timestamp = endian.unchecked_get_u64be(data[:8])
+		}
+	}
+
+	slice.sort_by(markers, proc(a, b: Marker) -> bool {
+		return a.timestamp < b.timestamp || (a.timestamp == b.timestamp && a.position < b.position)
+	})
+
+	remove, remove_allocation := make([]bool, len(store.records))
+
+	if remove_allocation != nil {
+		return {kind = .Allocation_Failed, allocation = remove_allocation}
+	}
+	defer delete(remove)
+
+	for marker in markers[:min(len(markers), SOCKET_MARKER_EVICTION_BATCH)] {
+		remove[marker.position] = true
+	}
+
+	if store.revision == max(u64) {
+		return {kind = .State_Failed, state = {kind = .Revision_Exhausted}}
+	}
+
+	if e := state_store_remove_marked(store, remove); e.kind != .None {
+		return {kind = .State_Failed, state = e}
+	}
+
+	store.revision += 1
 
 	return {}
 }
@@ -1813,11 +1890,8 @@ socket_cleanup_consumed_prekeys :: proc(socket: ^Socket) -> Socket_Error {
 
 	changed := false
 
-	for record in socket.store.records {
-		if record.kind != .Consumed_Prekey {
-			continue
-		}
-
+	for position in state_store_kind_positions(socket.store, .Consumed_Prekey) {
+		record := socket.store.records[position]
 		id, ok := strconv.parse_u64(record.name)
 
 		if !ok || id > cast(u64)MAX_DEVICE_PREKEY_ID {
@@ -2391,8 +2465,13 @@ socket_send_history_receipt :: proc(socket: ^Socket, node: Binary_Node) -> Socke
 
 // Receipt-triggered sends run outside any outstanding IQ/media wait. Retaining
 // an owned node avoids nested queries consuming an outer query's response.
+// The largest legitimate retry receipt carries one signed device identity
+// beside its keys. Anything larger is not queued.
+SOCKET_DEFERRED_RETRY_LIMIT :: 64
+SOCKET_DEFERRED_RETRY_MAX_SIZE :: MAX_PAIRING_IDENTITY_SIZE + 1024
+
 socket_defer_retry :: proc(socket: ^Socket, node: Binary_Node) -> Socket_Error {
-	if len(socket.deferred_retries) >= 64 {
+	if len(socket.deferred_retries) >= SOCKET_DEFERRED_RETRY_LIMIT {
 		return {kind = .Queue_Full}
 	}
 
@@ -2400,6 +2479,10 @@ socket_defer_retry :: proc(socket: ^Socket, node: Binary_Node) -> Socket_Error {
 
 	if measured.kind != .Destination_Undersized {
 		return {kind = .Binary_Failed, binary = measured}
+	}
+
+	if n > SOCKET_DEFERRED_RETRY_MAX_SIZE {
+		return {kind = .Queue_Full}
 	}
 
 	data, ae := make([]u8, n)
@@ -2592,13 +2675,49 @@ socket_retry_session_archive :: proc(socket: ^Socket, participant: string) -> So
 	return {}
 }
 
+// The creation time recorded with a send's retained content.
+socket_outbound_created :: proc(store: ^State_Store, id: string) -> (created: u64, known: bool) {
+	content, found := state_store_get(store, .Outbound_Content, id)
+
+	if !found {
+		return 0, false
+	}
+
+	document, decoded := binary_node_decode(content)
+
+	if decoded.kind != .None {
+		return 0, false
+	}
+	defer binary_document_destroy(&document)
+
+	text, _ := node_attr(document.root, "t")
+
+	return strconv.parse_u64(text)
+}
+
+// A send the server has not acknowledged within the replay window is given
+// up. One without a recorded creation time has no age and is kept.
+socket_outbound_expired :: proc(store: ^State_Store, id: string, cutoff: u64) -> bool {
+	created, known := socket_outbound_created(store, id)
+	return known && created < cutoff
+}
+
+socket_replay_cutoff :: proc(now: time.Time) -> u64 {
+	return cast(u64)max(0, time.to_unix_seconds(now) - SOCKET_REPLAY_RETENTION_SECONDS)
+}
+
 socket_replay_outbox :: proc(socket: ^Socket) -> Socket_Error {
 	if socket == nil || socket.phase != .Online {
 		return {kind = .Invalid_State}
 	}
 
-	for record in socket.store.records {
-		if record.kind != .Outbound_Message {
+	cutoff := socket_replay_cutoff(time.now())
+
+	for position in state_store_kind_positions(socket.store, .Outbound_Message) {
+		record := socket.store.records[position]
+
+		// The next prune removes it.
+		if socket_outbound_expired(socket.store, record.name, cutoff) {
 			continue
 		}
 
@@ -2671,7 +2790,13 @@ socket_trust_identity :: proc(
 
 // Pending work protects its retry counters even after the replay horizon.
 // Hash keys borrow no mutable record strings and bound map memory.
-socket_prune_pending_ids :: proc(store: ^State_Store) -> (map[[32]u8]bool, Socket_Error) {
+socket_prune_pending_ids :: proc(
+	store: ^State_Store,
+	cutoff: u64,
+) -> (
+	map[[32]u8]bool,
+	Socket_Error,
+) {
 	pending, allocation := make(map[[32]u8]bool, len(store.records))
 
 	if allocation != nil {
@@ -2680,7 +2805,10 @@ socket_prune_pending_ids :: proc(store: ^State_Store) -> (map[[32]u8]bool, Socke
 
 	for record in store.records {
 		if record.kind == .Outbound_Message {
-			pending[sha256(transmute([]u8)record.name)] = true
+			// An expired send no longer protects its content or retry counters.
+			if !socket_outbound_expired(store, record.name, cutoff) {
+				pending[sha256(transmute([]u8)record.name)] = true
+			}
 		} else if record.kind == .Inbox_Message {
 			// socket_inbox_key is group|canonical participant|message ID.
 			// Split only the first two delimiters: IDs may themselves contain '|'.
@@ -2726,14 +2854,15 @@ socket_retry_record_id :: proc(name: string) -> string {
 }
 
 socket_prune_retry_record :: proc(
-	record: ^State_Record,
+	store: ^State_Store,
+	index: int,
 	pending: map[[32]u8]bool,
 	cutoff, now_seconds: u64,
-	allocator: mem.Allocator,
 ) -> (
 	remove, changed: bool,
 	error: Socket_Error,
 ) {
+	record := store.records[index]
 	count, timestamp, decoded := socket_retry_counter_read(record.data, true)
 	if decoded.kind != .None {
 		return false, false, decoded
@@ -2742,19 +2871,15 @@ socket_prune_retry_record :: proc(
 	if len(record.data) == 1 {
 		// Legacy snapshots have no age evidence. Start their full retention
 		// window locally; never reset their retry count during migration.
-		data, allocation := make([]u8, SOCKET_RETRY_COUNTER_SIZE, allocator)
-
-		if allocation != nil {
-			return false, false, {kind = .Allocation_Failed, allocation = allocation}
-		}
-
+		data: [SOCKET_RETRY_COUNTER_SIZE]u8
 		data[0] = count
-
 		endian.unchecked_put_u64be(data[1:], now_seconds)
 
-		crypto.zero_explicit(raw_data(record.data), len(record.data))
-		delete(record.data, allocator)
-		record.data = data
+		if e := state_store_set_at(store, index, data[:]); e.kind != .None {
+			return false, false, {kind = .State_Failed, state = e}
+		}
+
+		record = store.records[index]
 		timestamp, changed = now_seconds, true
 	}
 
@@ -2767,16 +2892,18 @@ socket_prune_retry_record :: proc(
 }
 
 socket_prune_record :: proc(
-	record: ^State_Record,
+	store: ^State_Store,
+	index: int,
 	pending: map[[32]u8]bool,
 	cutoff, now_seconds: u64,
-	allocator: mem.Allocator,
 ) -> (
 	remove, changed: bool,
 	error: Socket_Error,
 ) {
+	record := store.records[index]
+
 	if record.kind == .Retry_Count {
-		return socket_prune_retry_record(record, pending, cutoff, now_seconds, allocator)
+		return socket_prune_retry_record(store, index, pending, cutoff, now_seconds)
 	}
 
 	timestamp: u64
@@ -2813,8 +2940,167 @@ socket_prune_record :: proc(
 	return timestamp < cutoff, false, {}
 }
 
-// Prune in one compaction pass. Pending inbox/outbox and cryptographic records
-// remain owned and intact; legacy retry counters receive a conservative age.
+// Last-use tracking for records that otherwise live forever. A Peer_Activity
+// record is named by one of these prefixes followed by the tracked record's
+// name, and holds the second it was last used. Identity pins are not tracked.
+PEER_ACTIVITY_SESSION :: "s:"
+PEER_ACTIVITY_SENDER_KEY :: "k:"
+PEER_ACTIVITY_PROFILE :: "p:"
+// A tracked record's time is rewritten at most this often.
+PEER_ACTIVITY_GRANULARITY_SECONDS :: 24 * 60 * 60
+
+socket_peer_retention_seconds :: proc(socket: ^Socket) -> i64 {
+	retention := cast(i64)(socket.config.peer_record_retention / time.Second)
+
+	if retention <= 0 {
+		return 0
+	}
+
+	return max(retention, SOCKET_REPLAY_RETENTION_SECONDS)
+}
+
+// Note that a tracked record was used. Does nothing unless retention is set.
+socket_peer_touch :: proc(
+	socket: ^Socket,
+	store: ^State_Store,
+	prefix, name: string,
+	now := time.Time{},
+) -> Socket_Error {
+	if socket_peer_retention_seconds(socket) == 0 {
+		return {}
+	}
+
+	moment := now if now != {} else time.now()
+	seconds := cast(u64)max(0, time.to_unix_seconds(moment))
+	key := strings.concatenate({prefix, name})
+	defer delete(key)
+
+	if old, found := state_store_get(store, .Peer_Activity, key); found && len(old) == 8 {
+		last := endian.unchecked_get_u64be(old)
+
+		if seconds >= last && seconds - last < PEER_ACTIVITY_GRANULARITY_SECONDS {
+			return {}
+		}
+	}
+
+	stamp: [8]u8
+	endian.unchecked_put_u64be(stamp[:], seconds)
+
+	if e := state_store_set(store, .Peer_Activity, key, stamp[:]); e.kind != .None {
+		return {kind = .State_Failed, state = e}
+	}
+
+	return {}
+}
+
+@(private = "file")
+socket_peer_activity_kind :: proc(name: string) -> (kind: State_Record_Kind, target: string, ok: bool) {
+	switch {
+	case strings.has_prefix(name, PEER_ACTIVITY_SESSION):
+		return .Session, name[2:], true
+	case strings.has_prefix(name, PEER_ACTIVITY_SENDER_KEY):
+		return .Sender_Key, name[2:], true
+	case strings.has_prefix(name, PEER_ACTIVITY_PROFILE):
+		return .Contact_Profile, name[2:], true
+	}
+
+	return {}, "", false
+}
+
+// Mark every tracked record unused since the cutoff, together with its
+// activity record. An activity record whose target is gone is marked too.
+socket_prune_peers_mark :: proc(store: ^State_Store, remove: []bool, cutoff: u64) -> (changed: bool) {
+	for position in state_store_kind_positions(store, .Peer_Activity) {
+		activity := store.records[position]
+		kind, target, known := socket_peer_activity_kind(activity.name)
+
+		if !known {
+			continue
+		}
+
+		at, exists := state_store_find_position(store, kind, target)
+
+		if exists && endian.unchecked_get_u64be(activity.data) >= cutoff {
+			continue
+		}
+
+		remove[position] = true
+		changed = true
+
+		if !exists {
+			continue
+		}
+
+		remove[at] = true
+
+		#partial switch kind {
+		case .Session:
+			// Archived generations of the same peer go with the current session.
+			archive := strings.concatenate({target, "#"})
+			defer delete(archive)
+
+			for archived in state_store_prefix_positions(store, .Session, archive) {
+				remove[archived] = true
+			}
+
+		case .Sender_Key:
+			if members, found := state_store_find_position(store, .Sender_Key_Membership, target); found {
+				remove[members] = true
+			}
+		}
+	}
+
+	return changed
+}
+
+// Start the clock for tracked records that have no activity record yet, such
+// as those written before retention was enabled or renamed by a migration.
+socket_prune_peers_adopt :: proc(
+	socket: ^Socket,
+	store: ^State_Store,
+	now: time.Time,
+) -> (
+	changed: bool,
+	error: Socket_Error,
+) {
+	tracked := [3]struct {
+		kind:   State_Record_Kind,
+		prefix: string,
+	}{{.Session, PEER_ACTIVITY_SESSION}, {.Sender_Key, PEER_ACTIVITY_SENDER_KEY}, {.Contact_Profile, PEER_ACTIVITY_PROFILE}}
+
+	for entry in tracked {
+		// Adding activity records appends to the array, never moves these.
+		for index in 0 ..< len(store.records) {
+			record := store.records[index]
+
+			if record.kind != entry.kind || strings.index_byte(record.name, '#') >= 0 {
+				continue
+			}
+
+			key := strings.concatenate({entry.prefix, record.name})
+			_, tracked := state_store_get(store, .Peer_Activity, key)
+			delete(key)
+
+			// Only a record with no clock gets one. Use alone refreshes it.
+			if tracked {
+				continue
+			}
+
+			if e := socket_peer_touch(socket, store, entry.prefix, record.name, now); e.kind != .None {
+				return changed, e
+			}
+
+			changed = true
+		}
+	}
+
+	return changed, {}
+}
+
+// Prune in one compaction pass. Pending inbox entries, unexpired sends and
+// cryptographic records remain owned and intact; legacy retry counters receive
+// a conservative age. A send still unacknowledged after the replay window is
+// dropped with its content, and settled consumed-prekey markers are removed.
 socket_prune_state :: proc(socket: ^Socket, now: time.Time) -> Socket_Error {
 	if socket == nil || socket.store == nil {
 		return {kind = .Invalid_State}
@@ -2834,53 +3120,91 @@ socket_prune_state :: proc(socket: ^Socket, now: time.Time) -> Socket_Error {
 		return error
 	}
 
-	pending, pending_error := socket_prune_pending_ids(&candidate)
+	pending, pending_error := socket_prune_pending_ids(&candidate, cast(u64)cutoff)
 
 	if pending_error.kind != .None {
 		return pending_error
 	}
 	defer delete(pending)
 
-	kept := 0
+	remove, allocation := make([]bool, len(candidate.records))
+
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
+	defer delete(remove)
+
 	changed := false
 
-	for _, index in candidate.records {
-		record := &candidate.records[index]
-		remove, updated, error := socket_prune_record(
-			record,
+	// A marker only bridges the gap between committing a session and removing
+	// its one-time key from the prekey file. IDs are never issued twice.
+	prekeys_settled :=
+		socket.prekeys != nil &&
+		socket.prekeys.initialized &&
+		socket.prekeys.durable_revision == socket.prekeys.revision
+
+	peer_retention := socket_peer_retention_seconds(socket)
+
+	if peer_retention > 0 && now_seconds > peer_retention {
+		changed = socket_prune_peers_mark(&candidate, remove, cast(u64)(now_seconds - peer_retention))
+	}
+
+	for index in 0 ..< len(candidate.records) {
+		if remove[index] {
+			continue
+		}
+
+		if candidate.records[index].kind == .Consumed_Prekey {
+			id, numeric := strconv.parse_u64(candidate.records[index].name)
+
+			if prekeys_settled &&
+			   numeric &&
+			   id <= cast(u64)MAX_DEVICE_PREKEY_ID &&
+			   prekey_store_get(socket.prekeys, cast(u32)id) == nil {
+				remove[index] = true
+				changed = true
+			}
+
+			continue
+		}
+
+		if candidate.records[index].kind == .Outbound_Message {
+			if socket_outbound_expired(&candidate, candidate.records[index].name, cast(u64)cutoff) {
+				remove[index] = true
+				changed = true
+			}
+
+			continue
+		}
+
+		drop, updated, error := socket_prune_record(
+			&candidate,
+			index,
 			pending,
 			cast(u64)cutoff,
 			cast(u64)now_seconds,
-			candidate.allocator,
 		)
 
 		if error.kind != .None {
 			return error
 		}
 
-		changed = changed || remove || updated
+		remove[index] = drop
+		changed = changed || drop || updated
+	}
 
-		if remove {
-			crypto.zero_explicit(raw_data(record.data), len(record.data))
-			delete(record.data, candidate.allocator)
-			delete(record.name, candidate.allocator)
-			record^ = {}
-		} else {
-			if kept != index {
-				candidate.records[kept] = record^
-				record^ = {}
-			}
+	if e := state_store_remove_marked(&candidate, remove); e.kind != .None {
+		return {kind = .State_Failed, state = e}
+	}
 
-			kept += 1
+	if peer_retention > 0 {
+		adopted, adopt_error := socket_prune_peers_adopt(socket, &candidate, now)
+
+		if adopt_error.kind != .None {
+			return adopt_error
 		}
-	}
 
-	for index in kept ..< len(candidate.records) {
-		candidate.records[index] = {}
-	}
-
-	if allocation := resize(&candidate.records, kept); allocation != nil {
-		return {kind = .Allocation_Failed, allocation = allocation}
+		changed = changed || adopted
 	}
 
 	if changed {

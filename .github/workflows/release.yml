@@ -62,9 +62,11 @@ jobs:
             if [[ -z "$title" ]]; then
               continue
             fi
-            if [[ "$title" =~ $breaking ]]; then
+            # Before 1.0 the API is not stable, so a breaking change is a minor
+            # bump. This workflow never creates v1.0.0. Tag that release by hand.
+            if [[ "$title" =~ $breaking ]] && (( major > 0 )); then
               major=$((major + 1)); minor=0; patch=0
-            elif [[ "$title" =~ $feature ]]; then
+            elif [[ "$title" =~ $breaking || "$title" =~ $feature ]]; then
               minor=$((minor + 1)); patch=0
             else
               patch=$((patch + 1))

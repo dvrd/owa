@@ -1,9 +1,11 @@
 package whatsapp
 
+import "base:runtime"
 import "core:encoding/endian"
 import "core:bytes"
 import "core:fmt"
 import "core:mem"
+import "core:slice"
 import "core:sort"
 import "core:strconv"
 import "core:strings"
@@ -523,26 +525,27 @@ binary_write_string :: proc(writer: ^Binary_Writer, value: string, depth: int) {
 }
 
 binary_write_token :: proc(writer: ^Binary_Writer, value: string) -> bool {
-	// Two-byte tokens take precedence over single-byte tokens. For duplicates,
-	// search backwards so the last dictionary slot wins.
-	for dictionary := 3; dictionary >= 0; dictionary -= 1 {
-		for index := 255; index >= 0; index -= 1 {
-			if DOUBLE_BYTE_TOKENS[dictionary][index] == value {
-				binary_write_byte(writer, cast(u8)Binary_Tag.DICTIONARY_0 + cast(u8)dictionary)
-				binary_write_byte(writer, cast(u8)index)
-				return true
-			}
-		}
+	slot, _ := binary_token_index_find(
+		binary_token_index[:],
+		SINGLE_BYTE_TOKENS[:],
+		DOUBLE_BYTE_TOKENS[:],
+		value,
+	)
+
+	if slot < 0 {
+		return false
 	}
 
-	for index := len(SINGLE_BYTE_TOKENS) - 1; index >= 0; index -= 1 {
-		if SINGLE_BYTE_TOKENS[index] == value {
-			binary_write_byte(writer, cast(u8)index)
-			return true
-		}
+	if slot < len(SINGLE_BYTE_TOKENS) {
+		binary_write_byte(writer, cast(u8)slot)
+		return true
 	}
 
-	return false
+	double := slot - len(SINGLE_BYTE_TOKENS)
+	binary_write_byte(writer, cast(u8)Binary_Tag.DICTIONARY_0 + cast(u8)(double / 256))
+	binary_write_byte(writer, cast(u8)(double % 256))
+
+	return true
 }
 
 binary_write_packed_string :: proc(writer: ^Binary_Writer, value: string) -> bool {
@@ -1146,4 +1149,92 @@ binary_reader_join_jid :: proc(reader: ^Binary_Reader, user, server: string, dev
 	copy(data[at + 1:], transmute([]u8)server)
 
 	return cast(string)data
+}
+
+// A slot numbers every dictionary position. Single-byte tokens come first,
+// followed by the four two-byte dictionaries in order.
+BINARY_TOKEN_SLOTS :: len(SINGLE_BYTE_TOKENS) + len(DOUBLE_BYTE_TOKENS) * 256
+
+// Slots ordered by spelling, then by slot. Built once at startup from the wire
+// tables, so it cannot disagree with them.
+binary_token_index: [BINARY_TOKEN_SLOTS]u16
+
+Binary_Token_Tables :: struct {
+	single: []string,
+	double: [][256]string,
+}
+
+@(init, private)
+binary_token_index_init :: proc "contextless" () {
+	context = runtime.default_context()
+	binary_token_index_build(binary_token_index[:], SINGLE_BYTE_TOKENS[:], DOUBLE_BYTE_TOKENS[:])
+}
+
+binary_token_slot_spelling :: proc(single: []string, double: [][256]string, slot: int) -> string {
+	if slot < len(single) {
+		return single[slot]
+	}
+
+	position := slot - len(single)
+
+	return double[position / 256][position % 256]
+}
+
+// Fill index with every slot of the two tables, ordered by spelling. Slots with
+// the same spelling stay in ascending slot order.
+binary_token_index_build :: proc(index: []u16, single: []string, double: [][256]string) {
+	assert(len(index) == len(single) + len(double) * 256)
+	assert(len(index) <= cast(int)max(u16) + 1)
+
+	for &slot, position in index {
+		slot = cast(u16)position
+	}
+
+	tables := Binary_Token_Tables{single, double}
+
+	slice.sort_by_with_data(index, proc(a, b: u16, data: rawptr) -> bool {
+		tables := cast(^Binary_Token_Tables)data
+		order := strings.compare(
+			binary_token_slot_spelling(tables.single, tables.double, cast(int)a),
+			binary_token_slot_spelling(tables.single, tables.double, cast(int)b),
+		)
+
+		return order < 0 || (order == 0 && a < b)
+	}, &tables)
+}
+
+// Return the slot that encodes value, or -1. When a spelling occurs more than
+// once the highest slot wins: two-byte dictionaries take precedence over
+// single-byte tokens, and a later position over an earlier one. The search
+// reads at most floor(log2(len(index))) + 1 slots, reported as inspected.
+binary_token_index_find :: proc(
+	index: []u16,
+	single: []string,
+	double: [][256]string,
+	value: string,
+) -> (
+	slot: int,
+	inspected: int,
+) {
+	slot = -1
+	low, high := 0, len(index)
+
+	for low < high {
+		middle := low + (high - low) / 2
+		candidate := cast(int)index[middle]
+		inspected += 1
+
+		switch strings.compare(binary_token_slot_spelling(single, double, candidate), value) {
+		case -1:
+			low = middle + 1
+		case 0:
+			// Keep going right: an equal spelling there has a higher slot.
+			slot = candidate
+			low = middle + 1
+		case:
+			high = middle
+		}
+	}
+
+	return slot, inspected
 }

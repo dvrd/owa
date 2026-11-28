@@ -244,3 +244,91 @@ resumed_read_rejects_wrong_envelope_length_or_authentication_tag :: proc(t: ^tes
 		testing.expect_value(t, peer.socket.phase, .Failed)
 	}
 }
+
+@(test)
+provisioning_expiry_is_reported_before_idle_expiry_on_the_same_tick :: proc(t: ^testing.T) {
+	Case :: struct {
+		provisioning, idle: bool,
+		kind:               wa.Socket_Error_Kind,
+		session:            wa.Session_Error_Kind,
+	}
+
+	cases := [4]Case {
+		{true, true, .Query_Timeout, .None},
+		{true, false, .Query_Timeout, .None},
+		{false, true, .Session_Failed, .Connection_Lost},
+		{false, false, .None, .None},
+	}
+
+	for c in cases {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		now := time.now()
+		idle_limit := peer.socket.session.config.keepalive_interval + 5 * time.Second
+		peer.socket.session.next_ping = time.time_add(now, time.Hour)
+		peer.socket.last_prune = now
+		peer.socket.provision_stage = .Count
+		// Provisioning expires at its deadline. Idle expires one tick past its limit.
+		peer.socket.provision_deadline = now if c.provisioning else time.time_add(now, 1)
+		peer.socket.session.last_received = time.time_add(now, -idle_limit - (1 if c.idle else 0))
+		_, err := wa.socket_tick(&peer.socket, now)
+		testing.expect_value(t, err.kind, c.kind)
+		testing.expect_value(t, err.session.kind, c.session)
+		testing.expect_value(t, peer.socket.last_error.kind, c.kind)
+		testing.expect_value(t, peer.socket.phase, wa.Socket_Phase.Online if c.kind == .None else wa.Socket_Phase.Failed)
+		testing.expect(t, !peer.failed)
+	}
+}
+
+@(test)
+buffered_envelope_at_an_expired_deadline_depends_on_the_entry_point :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	peer.socket.websocket.poll = loss_peer_poll
+
+	for id in ([2]string{"first", "second"}) {
+		send_peer_enqueue(peer, {tag = "iq", attrs = {{"type", "result"}, {"id", id}}})
+	}
+
+	assert(!peer.failed)
+	first_size := int(peer.input[1])
+	second_at := first_size + 2
+	second_size := int(peer.input[second_at + 1])
+	assert(first_size < 126 && second_size < 126)
+	wire: [252]u8
+	copy(wire[:first_size], peer.input[2:second_at])
+	copy(wire[first_size:], peer.input[second_at + 2:])
+	clear(&peer.input)
+	// Both envelopes arrive in one WebSocket message.
+	loss_peer_feed(peer, wire[:first_size + second_size])
+	expired := time.time_add(time.now(), -time.Second)
+	live := time.time_add(time.now(), time.Minute)
+
+	// Before any transport read, the expired deadline wins and nothing is consumed.
+	_, unread := wa.socket_receive_wire(&peer.socket, expired)
+	testing.expect_value(t, unread.kind, wa.Socket_Error_Kind.Query_Timeout)
+	testing.expect_value(t, peer.read_at, 0)
+	event, err := wa.socket_receive_wire(&peer.socket, live)
+	id, _ := wa.node_attr(event.node, "id")
+	testing.expect(t, err.kind == .None && id == "first")
+	testing.expect_value(t, peer.socket.client.noise.read_counter, u64(1))
+
+	// The second envelope is now complete inside the transport. The synchronous
+	// query loop checks its deadline on entry and leaves the envelope in place.
+	_, waiting := wa.socket_receive_while_waiting(&peer.socket, expired)
+	testing.expect_value(t, waiting.kind, wa.Socket_Error_Kind.Query_Timeout)
+	testing.expect_value(t, peer.socket.phase, wa.Socket_Phase.Online)
+	testing.expect_value(t, peer.socket.client.noise.read_counter, u64(1))
+
+	// The wire read returns an envelope it already holds without consulting the deadline.
+	event, err = wa.socket_receive_wire(&peer.socket, expired)
+	id, _ = wa.node_attr(event.node, "id")
+	testing.expect(t, err.kind == .None && id == "second")
+	testing.expect_value(t, peer.socket.client.noise.read_counter, u64(2))
+
+	_, drained := wa.socket_receive_wire(&peer.socket, expired)
+	testing.expect_value(t, drained.kind, wa.Socket_Error_Kind.Query_Timeout)
+	testing.expect_value(t, peer.socket.phase, wa.Socket_Phase.Online)
+}
