@@ -236,6 +236,35 @@ media_decrypt :: proc(
 	n: int,
 	err: Media_Error,
 ) {
+	return media_decrypt_into(dst, encrypted, kind, metadata, max_size, false)
+}
+
+// As media_decrypt for a ciphertext buffer the caller owns and will not read
+// again. The plaintext is produced inside that buffer, so no second copy of
+// the file is allocated. The buffer's ciphertext is erased before returning.
+media_decrypt_owned :: proc(
+	dst, encrypted: []u8,
+	kind: Media_Kind,
+	metadata: Media_Metadata,
+	max_size: int = DEFAULT_MAX_MEDIA_SIZE,
+) -> (
+	n: int,
+	err: Media_Error,
+) {
+	return media_decrypt_into(dst, encrypted, kind, metadata, max_size, true)
+}
+
+@(private = "file")
+media_decrypt_into :: proc(
+	dst, encrypted: []u8,
+	kind: Media_Kind,
+	metadata: Media_Metadata,
+	max_size: int,
+	in_place: bool,
+) -> (
+	n: int,
+	err: Media_Error,
+) {
 	details := metadata
 	defer media_metadata_clear(&details)
 
@@ -274,13 +303,23 @@ media_decrypt :: proc(
 	}
 
 	cipher_size := len(encrypted) - MEDIA_MAC_SIZE
-	plaintext, allocation_err := make([]u8, cipher_size)
-	if allocation_err != nil {
-		return 0, {kind = .Allocation_Failed, allocation = allocation_err}
-	}
-	defer delete(plaintext)
+	plaintext := encrypted[:cipher_size]
 
-	defer crypto.zero_explicit(raw_data(plaintext), len(plaintext))
+	if !in_place {
+		scratch, allocation_err := make([]u8, cipher_size)
+		if allocation_err != nil {
+			return 0, {kind = .Allocation_Failed, allocation = allocation_err}
+		}
+
+		plaintext = scratch
+	}
+	defer {
+		crypto.zero_explicit(raw_data(plaintext), len(plaintext))
+
+		if !in_place {
+			delete(plaintext)
+		}
+	}
 
 	media_cbc_decrypt_blocks(plaintext, encrypted, cipher_size, &keys)
 	if plaintext_error := media_plaintext_validate(plaintext, cipher_size, plain_size, &details);
@@ -322,16 +361,19 @@ media_cbc_decrypt_blocks :: proc(plaintext, encrypted: []u8, cipher_size: int, k
 	previous := keys.iv
 	defer crypto.zero_explicit(&previous, 16)
 
-	block: [16]u8
+	block, current: [16]u8
 	defer crypto.zero_explicit(&block, 16)
 
+	// plaintext may be the ciphertext buffer itself. Keep each ciphertext block
+	// before its plaintext overwrites it.
 	for at := 0; at < cipher_size; at += 16 {
-		aes.decrypt_ecb(&ctx, block[:], encrypted[at:at + 16])
+		copy(current[:], encrypted[at:at + 16])
+		aes.decrypt_ecb(&ctx, block[:], current[:])
 		for i in 0 ..< 16 {
 			plaintext[at + i] = block[i] ~ previous[i]
 		}
 
-		copy(previous[:], encrypted[at:at + 16])
+		previous = current
 	}
 }
 
@@ -2124,6 +2166,13 @@ media_download :: proc(
 		return 0, fetch_err
 	}
 	defer surf.response_destroy(&response)
+
+	// A response with an allocator owns its body until it is destroyed, so the
+	// file can be decrypted inside it. A custom executor may lend a body it
+	// still uses or cannot write to. That one is left untouched.
+	if response.allocator.procedure != nil {
+		return media_decrypt_owned(dst, response.body, message.kind, metadata, max_size)
+	}
 
 	return media_decrypt(dst, response.body, message.kind, metadata, max_size)
 }
