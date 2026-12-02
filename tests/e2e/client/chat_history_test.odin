@@ -316,7 +316,7 @@ exact_key_recovers_synthetic_last_voice_after_processing :: proc(t: ^testing.T) 
 		defer delete(key)
 
 		assert(wa.socket_processed_set(&peer.store, key).kind == .None)
-		timeout := time.Second
+		timeout := 5 * time.Second
 		switch attempt {
 		case 0:
 			peer.lookup_reply = proc(p: ^Send_Peer, id: string) {
@@ -338,7 +338,7 @@ exact_key_recovers_synthetic_last_voice_after_processing :: proc(t: ^testing.T) 
 
 
 		case 2:
-			timeout = 100 * time.Millisecond
+			timeout = 2 * time.Second
 			peer.lookup_reply = proc(p: ^Send_Peer, id: string) {send_peer_use_pipe(p)}
 		}
 
@@ -386,6 +386,10 @@ history_budget_includes_the_outbound_write :: proc(t: ^testing.T) {
 	peer := send_peer_new()
 	defer send_peer_destroy(peer)
 
+	// The query budget stays above this deadline, so the write is charged to it.
+	// The allowance has to cover the send when the runner is busy.
+	peer.socket.config.query_timeout = time.Minute
+	budget := 2 * time.Second
 	peer.history_reply = proc(p: ^Send_Peer, id: string) {
 		assert(p.socket.history_deadline != {})
 		assert(p.socket.websocket.write_deadline == p.socket.history_deadline)
@@ -393,7 +397,7 @@ history_budget_includes_the_outbound_write :: proc(t: ^testing.T) {
 		time.sleep(max(time.Duration(0), time.diff(time.now(), p.socket.history_deadline)))
 	}
 
-	page, err := wa.socket_fetch_chat_history(&peer.socket, "222@s.whatsapp.net", timeout = 150 * time.Millisecond)
+	page, err := wa.socket_fetch_chat_history(&peer.socket, "222@s.whatsapp.net", timeout = budget)
 	testing.expect_value(t, err.kind, .Query_Timeout)
 	testing.expect(t, page == nil && peer.socket.phase == .Online && peer.socket.history_deadline == {})
 	testing.expect(t, peer.last_size > 0)

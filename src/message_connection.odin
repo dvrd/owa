@@ -2,6 +2,7 @@ package whatsapp
 
 import "base:runtime"
 import "core:fmt"
+import "core:mem"
 import "core:os"
 import "core:strings"
 import "core:sync"
@@ -72,20 +73,28 @@ transport_runtime_acquire :: proc(
 		return nil, {kind = .Allocation_Failed}
 	}
 
-	if async.init(&owner.runtime, {workers = 1, task_capacity = 16, io_capacity = 32, allocator = a}).kind !=
-	   .None {
+	if err := async.init(&owner.runtime, {workers = 1, task_capacity = 16, io_capacity = 32, allocator = a});
+	   err != nil {
 		free(owner, a)
-		return nil, {kind = .IO_Failed}
+		return nil, transport_runtime_error(err)
 	}
 
-	if async.start(&owner.runtime).kind != .None {
+	if err := async.start(&owner.runtime); err != nil {
 		async.destroy(&owner.runtime)
 		free(owner, a)
-		return nil, {kind = .IO_Failed}
+		return nil, transport_runtime_error(err)
 	}
 
 	owner.owners = 1
 	return owner, {}
+}
+
+transport_runtime_error :: proc(err: async.Runtime_Error) -> surf.WebSocket_Error {
+	if cause, ok := err.(mem.Allocator_Error); ok {
+		return {kind = .Allocation_Failed, allocation = cause}
+	}
+
+	return {kind = .IO_Failed}
 }
 
 transport_runtime_release :: proc(owner: ^Transport_Runtime) {
