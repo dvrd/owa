@@ -4,6 +4,16 @@ on:
   pull_request_target:
     branches: [main]
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      merge_sha:
+        description: Merge commit on main to publish
+        required: true
+        type: string
+      pr_title:
+        description: Pull request title that selects the version bump
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,9 +22,10 @@ permissions:
 jobs:
   publish:
     if: >-
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.head.ref == 'develop' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.ref == 'develop' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     concurrency:
       group: owa-main-releases
       cancel-in-progress: false
@@ -29,8 +40,8 @@ jobs:
       - name: Publish unreleased merges in main history order
         env:
           GH_TOKEN: ${{ github.token }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          MERGE_SHA: ${{ case(github.event_name == 'workflow_dispatch', github.event.inputs.merge_sha, github.event.pull_request.merge_commit_sha) }}
+          PR_TITLE: ${{ case(github.event_name == 'workflow_dispatch', github.event.inputs.pr_title, github.event.pull_request.title) }}
         shell: bash
         run: |
           set -euo pipefail
