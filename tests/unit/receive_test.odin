@@ -1789,3 +1789,171 @@ peer_records_unused_for_the_configured_period_are_evicted_and_pins_kept :: proc(
 	settings, invalid = wa.socket_connect_settings({peer_record_retention = retention})
 	testing.expect(t, invalid.kind == .None && settings.peer_record_retention == retention)
 }
+
+inbox_stage_min :: proc(socket: ^wa.Socket, id: string) -> wa.Socket_Error {
+	name, name_error := wa.socket_inbox_key(socket, "", "222@s.whatsapp.net", id)
+
+	if name_error.kind != .None {
+		return name_error
+	}
+	defer delete(name)
+
+	node := wa.Binary_Node {
+		tag     = "message",
+		attrs   = []wa.Binary_Node_Attribute {
+			{"from", ""},
+			{"participant", "222@s.whatsapp.net"},
+			{"id", id},
+			{"t", "1"},
+			{"own", "0"},
+			{"offline", "0"},
+		},
+		content = []u8{1},
+	}
+	measured, size_error := wa.binary_node_encode(nil, node)
+
+	if size_error.kind != .Destination_Undersized {
+		return {kind = .Binary_Failed, binary = size_error}
+	}
+
+	data := make([]u8, measured)
+	defer delete(data)
+
+	_, encoded := wa.binary_node_encode(data, node)
+
+	if encoded.kind != .None {
+		return {kind = .Binary_Failed, binary = encoded}
+	}
+
+	state_error := wa.state_store_set(socket.store, .Inbox_Message, name, data)
+
+	if state_error.kind != .None {
+		return {kind = .State_Failed, state = state_error}
+	}
+
+	return {}
+}
+
+inbox_stage_many :: proc(socket: ^wa.Socket, count: int) -> wa.Socket_Error {
+	id_buf: [16]u8
+
+	for index in 0 ..< count {
+		id := fmt.bprintf(id_buf[:], "i%04d", index)
+
+		if stage_error := inbox_stage_min(socket, id); stage_error.kind != .None {
+			return stage_error
+		}
+	}
+
+	return {}
+}
+
+inbox_queue_unread :: proc(socket: ^wa.Socket) -> int {
+	if socket.queue_head >= len(socket.queue) {
+		return 0
+	}
+
+	return len(socket.queue) - socket.queue_head
+}
+
+@(test)
+inbox_restore_returns_three_records_in_store_order :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer {
+		wa.socket_close(&f.socket)
+		test_fixtures.negative_ack_destroy(f)
+	}
+
+	assert(inbox_stage_many(&f.socket, 3).kind == .None)
+	assert(wa.socket_inbox_restore(&f.socket).kind == .None)
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 3)
+
+	for index in 0 ..< 3 {
+		event, read_error := wa.socket_read(&f.socket)
+		testing.expect_value(t, read_error.kind, .None)
+		testing.expect(t, event.message != nil)
+
+		if event.message == nil {
+			return
+		}
+
+		id_buf: [16]u8
+		id := fmt.bprintf(id_buf[:], "i%04d", index)
+		testing.expect_value(t, event.message.id, id)
+		wa.socket_message_destroy(event.message)
+	}
+}
+
+@(test)
+inbox_restore_refills_the_row_past_the_live_cap_once :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer {
+		wa.socket_close(&f.socket)
+		test_fixtures.negative_ack_destroy(f)
+	}
+
+	assert(inbox_stage_many(&f.socket, 1025).kind == .None)
+	assert(wa.socket_inbox_restore(&f.socket).kind == .None)
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 1024)
+	testing.expect_value(t, f.socket.queue[0].id, "i0000")
+	testing.expect_value(t, f.socket.queue[1023].id, "i1023")
+
+	for index in 0 ..< 1024 {
+		event, read_error := wa.socket_read(&f.socket)
+		testing.expect_value(t, read_error.kind, .None)
+		testing.expect(t, event.message != nil)
+
+		if event.message == nil {
+			return
+		}
+
+		id_buf: [16]u8
+		id := fmt.bprintf(id_buf[:], "i%04d", index)
+		testing.expect_value(t, event.message.id, id)
+		testing.expect(t, event.message.id != "i1024")
+		wa.socket_message_destroy(event.message)
+	}
+
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 0)
+	event, read_error := wa.socket_read(&f.socket)
+	testing.expect_value(t, read_error.kind, .None)
+	testing.expect(t, event.message != nil)
+
+	if event.message == nil {
+		return
+	}
+
+	defer wa.socket_message_destroy(event.message)
+
+	testing.expect_value(t, event.message.id, "i1024")
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 0)
+}
+
+@(test)
+inbox_live_enqueue_still_fails_at_the_cap :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer {
+		wa.socket_close(&f.socket)
+		test_fixtures.negative_ack_destroy(f)
+	}
+
+	for index in 0 ..< 1024 {
+		id_buf: [16]u8
+		id := fmt.bprintf(id_buf[:], "q%04d", index)
+		message, message_error := wa.socket_message_new("", "222@s.whatsapp.net", id, []u8{1}, false, 1)
+		assert(message_error.kind == .None)
+
+		enqueue_error := wa.socket_query_message_enqueue(&f.socket, {kind = .Message, message = message})
+		testing.expect_value(t, enqueue_error.kind, .None)
+
+		if enqueue_error.kind != .None {
+			return
+		}
+	}
+
+	extra, extra_error := wa.socket_message_new("", "222@s.whatsapp.net", "q1024", []u8{1}, false, 1)
+	assert(extra_error.kind == .None)
+	enqueue_error := wa.socket_query_message_enqueue(&f.socket, {kind = .Message, message = extra})
+	testing.expect_value(t, enqueue_error.kind, .Queue_Full)
+	testing.expect_value(t, f.socket.phase, .Failed)
+}
