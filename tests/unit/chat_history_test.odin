@@ -155,3 +155,136 @@ private_chat_history_cursor_survives_older_deliveries_and_accepts_legacy_sent_me
 	unknown, other := wa.latest_chat_history_cursor(&store, "999@lid")
 	testing.expect(t, other.kind == .None && unknown.id == "")
 }
+
+@(test)
+full_history_queue_does_not_commit_a_processed_marker :: proc(t: ^testing.T) {
+	f := fixtures.negative_ack_fixture()
+	defer fixtures.negative_ack_destroy(f)
+
+	from :: "222@s.whatsapp.net"
+	message_id :: "history-full"
+	name, key_error := wa.socket_inbox_key_store(&f.store, "", from, message_id)
+	assert(key_error.kind == .None)
+	defer delete(name)
+
+	note := [5]u8{48, 6, 98, 1, 'q'}
+	request := wa.Pending_Chat_History {
+		id = "q",
+	}
+
+	defer {
+		for ref in request.notifications {
+			delete(ref)
+		}
+
+		delete(request.notifications)
+	}
+
+	kept: [16][]u8
+	for i in 0 ..< 16 {
+		assert(wa.collect_chat_history_notification(&request, note[:]).kind == .None)
+		kept[i] = request.notifications[i]
+	}
+
+	f.socket.history_request = &request
+	payload := [11]u8{0x62, 0x09, 0x10, 0x05, 0x32, 0x05, 48, 6, 98, 1, 'q'}
+	staged: wa.State_Store
+	defer wa.state_store_clear(&staged)
+
+	assert(wa.socket_store_clone(&staged, &f.store).kind == .None)
+	receipt := false
+	handled, committed := wa.socket_message_control_commit(
+		&f.socket,
+		&staged,
+		name,
+		"",
+		payload[:],
+		true,
+		&receipt,
+		from,
+	)
+	testing.expect(t, handled)
+	testing.expect_value(t, committed.kind, .Queue_Full)
+	_, marked := wa.state_store_get(&f.store, .Processed_Message, name)
+	testing.expect(t, !marked)
+	_, staged_mark := wa.state_store_get(&staged, .Processed_Message, name)
+	testing.expect(t, !staged_mark)
+	testing.expect_value(t, len(request.notifications), 16)
+	testing.expect_value(t, request.bytes, 16 * len(note))
+	for ref, i in request.notifications {
+		testing.expect(
+			t,
+			raw_data(ref) == raw_data(kept[i]) && len(ref) == len(kept[i]) && bytes.equal(ref, note[:]),
+		)
+	}
+
+	testing.expect(t, !receipt)
+}
+
+@(test)
+failed_history_commit_drops_the_retained_notification :: proc(t: ^testing.T) {
+	f := fixtures.negative_ack_fixture()
+	defer fixtures.negative_ack_destroy(f)
+
+	from :: "222@s.whatsapp.net"
+	message_id :: "history-commit"
+	name, key_error := wa.socket_inbox_key_store(&f.store, "", from, message_id)
+	assert(key_error.kind == .None)
+	defer delete(name)
+
+	note := [5]u8{48, 6, 98, 1, 'q'}
+	request := wa.Pending_Chat_History {
+		id = "q",
+	}
+
+	defer {
+		for ref in request.notifications {
+			delete(ref)
+		}
+
+		delete(request.notifications)
+	}
+
+	kept: [15][]u8
+	for i in 0 ..< 15 {
+		assert(wa.collect_chat_history_notification(&request, note[:]).kind == .None)
+		kept[i] = request.notifications[i]
+	}
+
+	bytes_before := request.bytes
+	f.socket.history_request = &request
+	payload := [11]u8{0x62, 0x09, 0x10, 0x05, 0x32, 0x05, 48, 6, 98, 1, 'q'}
+	staged: wa.State_Store
+	defer wa.state_store_clear(&staged)
+
+	assert(wa.socket_store_clone(&staged, &f.store).kind == .None)
+	f.store.requires_reload = true
+	receipt := false
+	handled, committed := wa.socket_message_control_commit(
+		&f.socket,
+		&staged,
+		name,
+		"",
+		payload[:],
+		true,
+		&receipt,
+		from,
+	)
+	testing.expect(t, handled)
+	testing.expect_value(t, committed.kind, .State_Failed)
+	testing.expect_value(t, committed.state.kind, .Directory_Flush_Failed)
+	_, marked := wa.state_store_get(&f.store, .Processed_Message, name)
+	testing.expect(t, !marked)
+	_, staged_mark := wa.state_store_get(&staged, .Processed_Message, name)
+	testing.expect(t, staged_mark)
+	testing.expect_value(t, len(request.notifications), 15)
+	testing.expect_value(t, request.bytes, bytes_before)
+	for ref, i in request.notifications {
+		testing.expect(
+			t,
+			raw_data(ref) == raw_data(kept[i]) && len(ref) == len(kept[i]) && bytes.equal(ref, note[:]),
+		)
+	}
+
+	testing.expect(t, !receipt)
+}

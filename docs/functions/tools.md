@@ -2,10 +2,11 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-131 entries across 7 source files. Select a function to open its declaration.
+131 entries across 8 source files. Select a function to open its declaration.
 
 | Source file | Functions |
 |---|---:|
+| [tools/ci](#file-tools-ci) | — |
 | [tools/protocol_watcher/src/main.odin](#file-tools-protocol-watcher-src-main-odin) | 8 |
 | [tools/protocol_watcher/src/release.odin](#file-tools-protocol-watcher-src-release-odin) | 4 |
 | [tools/protocol_watcher/src/schedule.odin](#file-tools-protocol-watcher-src-schedule-odin) | 16 |
@@ -193,3 +194,9 @@
 | [`atomic_json`](../../tools/protocol_watcher/src/watch.odin#L424) | Encode JSON and atomically persist it. |
 | [`check_unlocked`](../../tools/protocol_watcher/src/watch.odin#L431) | Collect, compare and persist observations while holding the state lock. |
 | [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L461) | Lock the state directory, run the check and record its outcome. |
+
+<a id="file-tools-ci"></a>
+
+## tools/ci
+
+The locked runner behind `task check`. A compiler is accepted only when its revision equals `ODIN_VERSION`. The runner installs the locked Surf and async trees and sets `WEBTOOLS_SHARED`.

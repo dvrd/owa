@@ -321,6 +321,234 @@ socket_send_text :: proc(
 	return socket_send_group(socket, group, buffer[:n], message_id = message_id)
 }
 
+// One device JID supplied by the caller. Group fanout discovers devices with
+// its usync query; this send does not issue one. The stanza copies the private
+// inbound attributes: id, type text, and an enc child. Outbound destination is
+// to. category is omitted, so this is not a peer control message.
+socket_send_private_text :: proc(
+	socket: ^Socket,
+	jid, text: string,
+	message_id: string = "",
+) -> (
+	string,
+	Socket_Error,
+) {
+	if group_jid_valid(jid) || !device_user_jid_valid(jid, true) {
+		return "", {kind = .Invalid_Config}
+	}
+
+	if text == "" ||
+	   len(text) > MAX_SIGNAL_PLAINTEXT_SIZE ||
+	   (message_id != "" && !socket_inbox_id_valid(message_id)) {
+		return "", {kind = .Invalid_Config}
+	}
+
+	if socket == nil ||
+	   socket.phase != .Online ||
+	   socket.store == nil ||
+	   !socket.store.initialized ||
+	   socket.prekeys == nil {
+		return "", {kind = .Invalid_State}
+	}
+
+	message := Text_Message {
+		kind = .Conversation,
+		text = text,
+	}
+
+	buffer, buffer_allocation := make([]u8, min(MAX_SIGNAL_PLAINTEXT_SIZE, len(text) + 1024))
+	if buffer_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = buffer_allocation}
+	}
+	defer {
+		crypto.zero_explicit(raw_data(buffer), len(buffer))
+		delete(buffer)
+	}
+
+	n, err := text_message_encode(buffer, message)
+	if err != .None {
+		return "", {kind = .Message_Failed, message = err}
+	}
+
+	if n + 16 > MAX_SIGNAL_PLAINTEXT_SIZE {
+		return "", {kind = .Invalid_State}
+	}
+
+	id: string
+	if message_id != "" {
+		cloned, allocation := strings.clone(message_id)
+		if allocation != nil {
+			return "", {kind = .Allocation_Failed, allocation = allocation}
+		}
+
+		id = cloned
+	} else {
+		id = generate_outbound_message_id()
+	}
+
+	success := false
+	defer if !success {
+		delete(id)
+	}
+
+	candidate: State_Store
+	defer state_store_clear(&candidate)
+
+	if clone_error := socket_store_clone(&candidate, socket.store); clone_error.kind != .None {
+		return "", clone_error
+	}
+
+	staged := new(Socket)
+	if staged == nil {
+		return "", {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer free(staged)
+
+	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
+
+	session := new(Signal_Session)
+	if session == nil {
+		return "", {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer {
+		signal_session_clear(session)
+		free(session)
+	}
+
+	if session_error := socket_outgoing_session(socket, jid, session, &candidate);
+	   session_error.kind != .None {
+		return "", session_error
+	}
+
+	padded := pad_outbound_message(buffer[:n])
+	defer {
+		crypto.zero_explicit(raw_data(padded), len(padded))
+		delete(padded)
+	}
+
+	_, required, measured := signal_session_encrypt(
+		session,
+		nil,
+		padded,
+		session.remote_identity_public,
+	)
+	if measured.kind != .Destination_Undersized {
+		return "", {kind = .Signal_Failed, signal = measured}
+	}
+
+	cipher, cipher_allocation := make([]u8, required)
+	if cipher_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = cipher_allocation}
+	}
+	defer {
+		crypto.zero_explicit(raw_data(cipher), len(cipher))
+		delete(cipher)
+	}
+
+	kind, written, encrypt_error := signal_session_encrypt(
+		session,
+		cipher,
+		padded,
+		session.remote_identity_public,
+	)
+	if encrypt_error.kind != .None {
+		return "", {kind = .Signal_Failed, signal = encrypt_error}
+	}
+
+	enc_type := "pkmsg" if kind == .Prekey else "msg"
+	enc_attrs := [2]Binary_Node_Attribute {
+		{"v", "2"},
+		{"type", enc_type},
+	}
+
+	children := [2]Binary_Node {
+		{
+			tag = "enc",
+			attrs = enc_attrs[:],
+			content = cipher[:written],
+		},
+		{},
+	}
+
+	count := 1
+	identity: [MAX_PAIRING_IDENTITY_SIZE]u8
+	if kind == .Prekey {
+		if socket.auth == nil {
+			return "", {kind = .Invalid_State}
+		}
+
+		account := &socket.auth.account
+		identity_size, identity_error := pairing_signed_identity_encode(
+			identity[:],
+			{
+				details = account.details[:account.details_size],
+				account_signature_key = account.account_signature_key[:],
+				account_signature = account.account_signature[:],
+				device_signature = account.device_signature[:],
+			},
+			true,
+		)
+		if identity_error != .None {
+			return "", {kind = .Protocol_Error}
+		}
+
+		children[1] = {
+			tag = "device-identity",
+			content = identity[:identity_size],
+		}
+
+		count = 2
+	}
+
+	attrs := [3]Binary_Node_Attribute {
+		{"id", id},
+		{"type", "text"},
+		{"to", jid},
+	}
+
+	node := Binary_Node {
+		tag = "message",
+		attrs = attrs[:],
+		content = children[:count],
+	}
+
+	size, node_measured := binary_node_encode(nil, node)
+	if node_measured.kind != .Destination_Undersized {
+		return "", {kind = .Binary_Failed, binary = node_measured}
+	}
+
+	wire, wire_allocation := make([]u8, size)
+	if wire_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = wire_allocation}
+	}
+	defer delete(wire)
+
+	_, encoded := binary_node_encode(wire, node)
+	if encoded.kind != .None {
+		return "", {kind = .Binary_Failed, binary = encoded}
+	}
+
+	if stage_error := socket_stage_session(staged, jid, session); stage_error.kind != .None {
+		return "", stage_error
+	}
+
+	if stored := state_store_set(&candidate, .Outbound_Message, id, wire); stored.kind != .None {
+		return "", {kind = .State_Failed, state = stored}
+	}
+
+	if commit_error := socket_store_commit(socket, &candidate); commit_error.kind != .None {
+		return "", commit_error
+	}
+
+	success = true
+	if write_error := socket_write(socket, wire); write_error.kind != .None {
+		return id, write_error
+	}
+
+	return id, {}
+}
+
 // Returns an owned message ID. Caller releases it after retaining its value
 // wherever application quote/confirmation tracking requires it.
 socket_send_group :: proc(
@@ -552,7 +780,7 @@ socket_group_participants_destroy :: proc(participants: ^Socket_Group_Participan
 }
 
 socket_group_distribution_encrypt :: proc(
-	socket: ^Socket,
+	socket, staged: ^Socket,
 	jid: string,
 	ciphertext, padded_distribution: []u8,
 ) -> (
@@ -566,7 +794,8 @@ socket_group_distribution_encrypt :: proc(
 		free(session)
 	}
 
-	if e := socket_outgoing_session(socket, jid, session); e.kind != .None {
+	// The key query stays on the live socket. Session and identity writes do not.
+	if e := socket_outgoing_session(socket, jid, session, staged.store); e.kind != .None {
 		return {}, 0, e
 	}
 
@@ -580,7 +809,7 @@ socket_group_distribution_encrypt :: proc(
 		return {}, 0, {kind = .Signal_Failed, signal = e}
 	}
 
-	if saved := socket_stage_session(socket, jid, session); saved.kind != .None {
+	if saved := socket_stage_session(staged, jid, session); saved.kind != .None {
 		return {}, 0, saved
 	}
 
@@ -588,7 +817,7 @@ socket_group_distribution_encrypt :: proc(
 }
 
 socket_group_participants_prepare :: proc(
-	socket: ^Socket,
+	socket, staged: ^Socket,
 	devices: []string,
 	padded_distribution: []u8,
 	media_type: string,
@@ -611,6 +840,7 @@ socket_group_participants_prepare :: proc(
 		result.ciphertexts[i] = make([]u8, 2048)
 		kind, size, encryption_error := socket_group_distribution_encrypt(
 			socket,
+			staged,
 			jid,
 			result.ciphertexts[i],
 			padded_distribution,
@@ -651,7 +881,7 @@ socket_group_participants_prepare :: proc(
 }
 
 socket_group_sender_stage :: proc(
-	socket: ^Socket,
+	staged: ^Socket,
 	record: ^Signal_Group_Record,
 	key_name, members, only_device: string,
 ) -> Socket_Error {
@@ -665,14 +895,14 @@ socket_group_sender_stage :: proc(
 		return {kind = .Group_Failed, group = stored}
 	}
 
-	if e := state_store_set(socket.store, .Sender_Key, key_name, group_snapshot[:group_size]);
+	if e := state_store_set(staged.store, .Sender_Key, key_name, group_snapshot[:group_size]);
 	   e.kind != .None {
 		return {kind = .State_Failed, state = e}
 	}
 
 	if only_device == "" {
 		if e := state_store_set(
-			socket.store,
+			staged.store,
 			.Sender_Key_Membership,
 			key_name,
 			transmute([]u8)members,
@@ -681,7 +911,7 @@ socket_group_sender_stage :: proc(
 		}
 	}
 
-	return socket_peer_touch(socket, socket.store, PEER_ACTIVITY_SENDER_KEY, key_name)
+	return socket_peer_touch(staged, staged.store, PEER_ACTIVITY_SENDER_KEY, key_name)
 }
 
 socket_group_stanza_wire :: proc(
@@ -936,7 +1166,7 @@ socket_group_pending_replay :: proc(
 	return id, socket_write(socket, wire)
 }
 
-socket_group_outbound_commit :: proc(
+socket_group_outbound_stage :: proc(
 	socket: ^Socket,
 	group, media_type, id: string,
 	protobuf, wire: []u8,
@@ -955,6 +1185,19 @@ socket_group_outbound_commit :: proc(
 		return {kind = .State_Failed, state = e}
 	}
 
+	return {}
+}
+
+socket_group_outbound_commit :: proc(
+	socket: ^Socket,
+	group, media_type, id: string,
+	protobuf, wire: []u8,
+) -> Socket_Error {
+	if e := socket_group_outbound_stage(socket, group, media_type, id, protobuf, wire);
+	   e.kind != .None {
+		return e
+	}
+
 	if e := state_store_save(socket.store, socket.config.state_path); e.kind != .None {
 		return socket_fail(socket, {kind = .State_Failed, state = e})
 	}
@@ -963,7 +1206,7 @@ socket_group_outbound_commit :: proc(
 }
 
 socket_group_dispatch :: proc(
-	socket: ^Socket,
+	socket, staged: ^Socket,
 	group, mode, media_type, message_id, only_device: string,
 	protobuf, ciphertext: []u8,
 	participants: ^Socket_Group_Participants,
@@ -996,8 +1239,17 @@ socket_group_dispatch :: proc(
 	}
 	defer delete(wire)
 
-	commit_error := socket_group_outbound_commit(socket, group, media_type, id, protobuf, wire)
-	if commit_error.kind != .None {
+	if stage_error := socket_group_outbound_stage(staged, group, media_type, id, protobuf, wire);
+	   stage_error.kind != .None {
+		return "", stage_error
+	}
+
+	if commit_error := socket_store_commit(socket, staged.store); commit_error.kind != .None {
+		// Every failed group snapshot ends the connection. The candidate is discarded.
+		if socket.phase != .Failed {
+			return "", socket_fail(socket, commit_error)
+		}
+
 		return "", commit_error
 	}
 
@@ -1010,7 +1262,7 @@ socket_group_dispatch :: proc(
 }
 
 socket_group_payload_send :: proc(
-	socket: ^Socket,
+	socket, staged: ^Socket,
 	group, mode, media_type, message_id, only_device, key_name, members: string,
 	protobuf: []u8,
 	record: ^Signal_Group_Record,
@@ -1033,13 +1285,14 @@ socket_group_payload_send :: proc(
 		return "", {kind = .Group_Failed, group = group_err}
 	}
 
-	if stage_error := socket_group_sender_stage(socket, record, key_name, members, only_device);
+	if stage_error := socket_group_sender_stage(staged, record, key_name, members, only_device);
 	   stage_error.kind != .None {
 		return "", stage_error
 	}
 
 	return socket_group_dispatch(
 		socket,
+		staged,
 		group,
 		mode,
 		media_type,
@@ -1072,7 +1325,22 @@ socket_group_send_prepared :: proc(
 	members := strings.join(devices[:], "\n")
 	defer delete(members)
 
-	if sender_error := socket_group_sender_prepare(socket, record, key_name, members, only_device);
+	// Sessions, the sender key, and the outbound stanza commit together.
+	// A device failure before that commit leaves the live store unchanged.
+	candidate: State_Store
+	defer state_store_clear(&candidate)
+
+	if err := socket_store_clone(&candidate, socket.store); err.kind != .None {
+		return "", err
+	}
+
+	staged := new(Socket)
+	defer free(staged)
+
+	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
+
+	if sender_error := socket_group_sender_prepare(staged, record, key_name, members, only_device);
 	   sender_error.kind != .None {
 		return "", sender_error
 	}
@@ -1088,6 +1356,7 @@ socket_group_send_prepared :: proc(
 
 	participants, participant_error := socket_group_participants_prepare(
 		socket,
+		staged,
 		devices,
 		padded_distribution,
 		media_type,
@@ -1099,6 +1368,7 @@ socket_group_send_prepared :: proc(
 
 	return socket_group_payload_send(
 		socket,
+		staged,
 		group,
 		mode,
 		media_type,
@@ -1156,15 +1426,27 @@ socket_outgoing_session :: proc(
 	socket: ^Socket,
 	jid: string,
 	session: ^Signal_Session,
+	records: ^State_Store = nil,
 ) -> Socket_Error {
-	address, address_err := socket_signal_address(socket, jid)
+	if socket == nil {
+		return {kind = .Invalid_State}
+	}
+
+	// records is the candidate during a group send. Queries stay on socket.
+	store := records if records != nil else socket.store
+
+	if store == nil || !store.initialized {
+		return {kind = .Invalid_State}
+	}
+
+	address, address_err := socket_signal_address_store(store, jid)
 	if address_err.kind != .None {
 		return address_err
 	}
 	defer delete(address)
 
-	if data, found := state_store_get(socket.store, .Session, address); found {
-		return socket_outgoing_session_cached(socket, session, data, address)
+	if data, found := state_store_get(store, .Session, address); found {
+		return socket_outgoing_session_cached(store, session, data, address)
 	}
 
 	id_buffer: [128]u8
@@ -1185,8 +1467,12 @@ socket_outgoing_session :: proc(
 	}
 
 	bundle := bundles[0].bundle
-	if identity_error := socket_outgoing_identity_validate(socket, address, &bundle);
-	   identity_error.kind != .None {
+	if identity_error := socket_outgoing_identity_validate(
+		store,
+		address,
+		&bundle,
+		socket.config.require_pinned_identity,
+	); identity_error.kind != .None {
 		return identity_error
 	}
 
@@ -1200,7 +1486,7 @@ socket_outgoing_session :: proc(
 		return {kind = .Signal_Failed, signal = err}
 	}
 
-	if e := state_store_set(socket.store, .Identity, address, bundle.identity_public[:]);
+	if e := state_store_set(store, .Identity, address, bundle.identity_public[:]);
 	   e.kind != .None {
 		return {kind = .State_Failed, state = e}
 	}
@@ -1209,21 +1495,24 @@ socket_outgoing_session :: proc(
 }
 
 socket_outgoing_identity_validate :: proc(
-	socket: ^Socket,
+	store: ^State_Store,
 	address: string,
 	bundle: ^Signal_Prekey_Bundle,
+	require_pinned_identity: bool,
 ) -> Socket_Error {
-	if old, found := state_store_get(socket.store, .Identity, address); found {
+	if old, found := state_store_get(store, .Identity, address); found {
 		if len(old) != 32 || crypto.compare_constant_time(old, bundle.identity_public[:]) != 1 {
 			return {kind = .Identity_Changed}
 		}
+	} else if require_pinned_identity {
+		return {kind = .Identity_Changed}
 	}
 
 	return {}
 }
 
 socket_outgoing_session_cached :: proc(
-	socket: ^Socket,
+	store: ^State_Store,
 	session: ^Signal_Session,
 	data: []u8,
 	address: string,
@@ -1232,7 +1521,7 @@ socket_outgoing_session_cached :: proc(
 		return {kind = .Signal_Failed, signal = e}
 	}
 
-	identity, pinned := state_store_get(socket.store, .Identity, address)
+	identity, pinned := state_store_get(store, .Identity, address)
 	if !pinned ||
 	   len(identity) != 32 ||
 	   crypto.compare_constant_time(identity, session.remote_identity_public[:]) != 1 {

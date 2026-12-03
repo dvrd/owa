@@ -1,10 +1,16 @@
 name: Locked Odin tests
+# The deploy key is available only to workflows that run from develop, main,
+# or a manual dispatch. A workflow file on an unmerged branch is
+# attacker-controlled, so this file does not run for pull requests.
+# Branch protection on develop and main is unverified.
+
 on:
-  pull_request:
+  push:
     branches: [develop, main]
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: read
 
 jobs:
@@ -13,11 +19,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - name: Check source access
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo "Private dependencies require an owner-reviewed branch in this repository."
-          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           path: owa
@@ -46,11 +47,20 @@ jobs:
           ref: ${{ steps.pins.outputs.surf }}
           path: deps/surf
           persist-credentials: false
-      - name: Build toolchain
+      - name: Install LLVM
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y llvm-18-dev clang-18
-          LLVM_CONFIG=llvm-config-18 make -C compiler release
+      - name: Restore pinned Odin compiler
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: compiler/odin
+          key: odin-${{ steps.pins.outputs.odin }}-llvm18-ubuntu2404
+      - name: Build toolchain
+        run: |
+          if [ ! -x compiler/odin ]; then
+            LLVM_CONFIG=llvm-config-18 make -C compiler release
+          fi
           go install github.com/go-task/task/v3/cmd/task@v3.53.1
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Verify suites and example
@@ -58,7 +68,15 @@ jobs:
         run: |
           export ODIN="$GITHUB_WORKSPACE/compiler/odin" OWA_LOCKED_REPOS="$GITHUB_WORKSPACE/deps"
           if ! task check:locked > "$RUNNER_TEMP/owa-tests.log" 2>&1; then
+            tail -n 200 "$RUNNER_TEMP/owa-tests.log"
             sed -n '/^Testing tests\/[a-z_/]*$/p' "$RUNNER_TEMP/owa-tests.log"
             echo "Verification failed. Reproduce locally with task check:locked for full diagnostics."
             exit 1
           fi
+      - name: Upload test log
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owa-tests
+          path: ${{ runner.temp }}/owa-tests.log
+          if-no-files-found: ignore

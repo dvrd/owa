@@ -5,6 +5,7 @@ import "core:bytes"
 import "core:crypto"
 import "core:encoding/endian"
 import "core:fmt"
+import "core:mem"
 import "core:strings"
 import "core:testing"
 import "core:time"
@@ -1788,4 +1789,532 @@ peer_records_unused_for_the_configured_period_are_evicted_and_pins_kept :: proc(
 	testing.expect_value(t, invalid.kind, wa.Socket_Error_Kind.Invalid_Config)
 	settings, invalid = wa.socket_connect_settings({peer_record_retention = retention})
 	testing.expect(t, invalid.kind == .None && settings.peer_record_retention == retention)
+}
+
+// The success path's last positive-size allocation is the owned plaintext copy.
+// Earlier rejects can fail inside decrypt; those must not look like an empty delivery.
+@(test)
+owned_plaintext_allocation_failure_refuses_the_message :: proc(t: ^testing.T) {
+	allocations := 0
+
+	for reject := 0; reject <= allocations; reject += 1 {
+		f, encrypted := inbound_alias_fixture(false)
+		defer test_fixtures.negative_ack_destroy(f)
+
+		defer delete(encrypted)
+
+		fault := Group_Allocation_Fault{backing = context.allocator, reject = reject}
+		context.allocator = {procedure = group_allocate, data = &fault}
+		payload: []u8
+		err := wa.socket_message_child_decrypt(
+			&f.socket,
+			{tag = "enc", content = encrypted},
+			"",
+			"111:1@s.whatsapp.net",
+			"111:1@s.whatsapp.net",
+			"msg",
+			&payload,
+		)
+		context.allocator = fault.backing
+		defer if payload != nil {
+			crypto.zero_explicit(raw_data(payload), len(payload))
+			delete(payload)
+		}
+
+		if reject == 0 {
+			allocations = fault.calls
+			testing.expect(t, allocations > 1)
+			testing.expect_value(t, err.kind, .None)
+			testing.expect(t, payload != nil)
+			parsed, decode_error := wa.text_message_decode(payload)
+			testing.expect_value(t, decode_error, .None)
+			testing.expect_value(t, parsed.kind, .Conversation)
+			testing.expect_value(t, parsed.text, "synthetic inbound alias")
+		} else if reject == 1 || reject == allocations {
+			testing.expect_value(t, err.kind, .Allocation_Failed)
+			testing.expect_value(t, err.allocation, .Out_Of_Memory)
+			testing.expect(t, payload == nil)
+		} else {
+			testing.expect(t, payload != nil || err.kind != .None)
+		}
+	}
+}
+
+Duplicate_Allocation_Counter :: struct {
+	backing:         mem.Allocator,
+	calls, largest:  int,
+}
+
+duplicate_allocation_allocator :: proc(counter: ^Duplicate_Allocation_Counter) -> mem.Allocator {
+	return {procedure = duplicate_allocate, data = counter}
+}
+
+duplicate_allocate :: proc(
+	data: rawptr,
+	mode: mem.Allocator_Mode,
+	size, alignment: int,
+	old: rawptr,
+	old_size: int,
+	loc := #caller_location,
+) -> (
+	[]u8,
+	mem.Allocator_Error,
+) {
+	counter := cast(^Duplicate_Allocation_Counter)data
+	growing :: bit_set[mem.Allocator_Mode]{.Alloc, .Alloc_Non_Zeroed, .Resize, .Resize_Non_Zeroed}
+
+	if size > 0 && mode in growing {
+		counter.calls += 1
+
+		if size > counter.largest {
+			counter.largest = size
+		}
+	}
+
+	return counter.backing.procedure(counter.backing.data, mode, size, alignment, old, old_size, loc)
+}
+
+duplicate_message_node :: proc(id: string, attrs: ^[2]wa.Binary_Node_Attribute) -> wa.Binary_Node {
+	attrs^ = {
+		{"id", id},
+		{"from", "111:1@s.whatsapp.net"},
+	}
+
+	return {tag = "message", attrs = attrs[:]}
+}
+
+// Neighbor inbound-alias fixtures use this processed key for 111:1.
+DUPLICATE_PROCESSED_KEY :: "|111:1@s.whatsapp.net|owa427-inbound"
+DUPLICATE_INBOX_KEY :: "|111:1@s.whatsapp.net|owa427-inbox"
+
+@(test)
+duplicate_processed_marker_returns_before_the_store_is_cloned :: proc(t: ^testing.T) {
+	counter := Duplicate_Allocation_Counter {
+		backing = context.allocator,
+	}
+
+	context.allocator = duplicate_allocation_allocator(&counter)
+
+	defer context.allocator = counter.backing
+
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	// Enough sessions that a clone reserves a buffer bigger than the inbox key.
+	for index in 0 ..< 64 {
+		name := fmt.aprintf("session-%02d", index)
+		payload := [1]u8{u8(index)}
+		assert(wa.state_store_set(&f.store, .Session, name, payload[:]).kind == .None)
+		delete(name)
+	}
+
+	history_marker := [9]u8{8 = 1}
+	owned := [1]u8{1}
+	assert(
+		wa.state_store_set(&f.store, .Processed_Message, DUPLICATE_PROCESSED_KEY, history_marker[:]).kind ==
+		.None,
+	)
+	assert(wa.state_store_set(&f.store, .Inbox_Message, DUPLICATE_INBOX_KEY, owned[:]).kind == .None)
+	revision := f.store.revision
+	records := len(f.store.records)
+	store_buffer := records * size_of(wa.State_Record)
+	duplicate_attrs, fresh_attrs, inbox_attrs: [2]wa.Binary_Node_Attribute
+	duplicate_node := duplicate_message_node("owa427-inbound", &duplicate_attrs)
+	fresh_node := duplicate_message_node("owa427-fresh", &fresh_attrs)
+	inbox_node := duplicate_message_node("owa427-inbox", &inbox_attrs)
+	counter.calls = 0
+	counter.largest = 0
+	key, key_error := wa.socket_inbox_key_store(&f.store, "", "111:1@s.whatsapp.net", "owa427-inbound")
+	key_calls := counter.calls
+	defer delete(key)
+
+	testing.expect_value(t, key_error.kind, .None)
+	testing.expect_value(t, key, DUPLICATE_PROCESSED_KEY)
+	testing.expect(t, key_calls > 0)
+	counter.calls = 0
+	counter.largest = 0
+	fresh, fresh_error := wa.socket_process_message(&f.socket, fresh_node, nil)
+	fresh_calls := counter.calls
+	fresh_largest := counter.largest
+	testing.expect_value(t, fresh.kind, .None)
+	testing.expect_value(t, fresh_error.kind, .Protocol_Error)
+	testing.expect_value(t, f.store.revision, revision)
+	testing.expect_value(t, len(f.store.records), records)
+	counter.calls = 0
+	counter.largest = 0
+	history := false
+	event, error := wa.socket_process_message(&f.socket, duplicate_node, &history)
+	duplicate_calls := counter.calls
+	duplicate_largest := counter.largest
+	testing.expect_value(t, error.kind, .None)
+	testing.expect_value(t, event.kind, .None)
+	testing.expect(t, history)
+	testing.expect(t, duplicate_calls < fresh_calls)
+	// Measured on a correct run: 4 allocations, the same as the read-only key
+	// for this phone address. The marker read adds none. That is fewer than 5.
+	// Fail when the count exceeds that key cost plus two.
+	testing.expect(t, duplicate_calls <= key_calls + 2)
+	testing.expect(t, duplicate_largest < store_buffer)
+	testing.expect(t, fresh_largest >= store_buffer)
+	_, second_owner := wa.state_store_get(&f.store, .Inbox_Message, DUPLICATE_PROCESSED_KEY)
+	testing.expect(t, !second_owner)
+	testing.expect_value(t, f.store.revision, revision)
+	testing.expect_value(t, len(f.store.records), records)
+	counter.calls = 0
+	counter.largest = 0
+	history = true
+	inbox_event, inbox_error := wa.socket_process_message(&f.socket, inbox_node, &history)
+	inbox_calls := counter.calls
+	testing.expect_value(t, inbox_error.kind, .None)
+	testing.expect_value(t, inbox_event.kind, .None)
+	testing.expect(t, history)
+	testing.expect(t, inbox_calls <= key_calls + 2)
+	_, inbox := wa.state_store_get(&f.store, .Inbox_Message, DUPLICATE_INBOX_KEY)
+	testing.expect(t, inbox)
+	testing.expect_value(t, len(f.store.records), records)
+	testing.expect_value(t, f.store.revision, revision)
+}
+
+alias_stage_case :: proc(t: ^testing.T, stored: bool) {
+	fixture := identity_api_fixture()
+	defer identity_api_fixture_destroy(fixture)
+
+	payload := [3]u8{9, 8, 7}
+	assert(wa.state_store_set(&fixture.store, .Session, "999:1@lid", payload[:]).kind == .None)
+
+	if stored {
+		assert(wa.socket_lid_mapping_stage(&fixture.store, "111@s.whatsapp.net", "999@lid").kind == .None)
+	}
+
+	candidate: wa.State_Store
+	defer wa.state_store_clear(&candidate)
+
+	assert(wa.socket_store_clone(&candidate, &fixture.store).kind == .None)
+	before := len(candidate.records)
+	cipher := [1]u8{1}
+	node := inbound_alias_node(cipher[:], true, false)
+	defer inbound_alias_node_destroy(node)
+
+	error := wa.socket_message_alias_stage(&candidate, &fixture.store, node, "999:1@lid")
+	testing.expect_value(t, error.kind, .None)
+	old_session, old_found := wa.state_store_get(&candidate, .Session, "999:1@lid")
+	new_session, new_found := wa.state_store_get(&candidate, .Session, "111:1@s.whatsapp.net")
+
+	if stored {
+		testing.expect_value(t, len(candidate.records), before)
+		testing.expect(t, old_found && bytes.equal(old_session, payload[:]))
+		testing.expect(t, !new_found)
+
+		return
+	}
+
+	testing.expect(t, !old_found)
+	testing.expect(t, new_found && bytes.equal(new_session, payload[:]))
+}
+
+@(test)
+unchanged_sender_alias_does_not_migrate_sessions :: proc(t: ^testing.T) {
+	alias_stage_case(t, true)
+}
+
+@(test)
+new_sender_alias_renames_the_prepared_session :: proc(t: ^testing.T) {
+	alias_stage_case(t, false)
+}
+
+inbox_stage_min :: proc(socket: ^wa.Socket, id: string) -> wa.Socket_Error {
+	name, name_error := wa.socket_inbox_key(socket, "", "222@s.whatsapp.net", id)
+
+	if name_error.kind != .None {
+		return name_error
+	}
+	defer delete(name)
+
+	node := wa.Binary_Node {
+		tag     = "message",
+		attrs   = []wa.Binary_Node_Attribute {
+			{"from", ""},
+			{"participant", "222@s.whatsapp.net"},
+			{"id", id},
+			{"t", "1"},
+			{"own", "0"},
+			{"offline", "0"},
+		},
+		content = []u8{1},
+	}
+	measured, size_error := wa.binary_node_encode(nil, node)
+
+	if size_error.kind != .Destination_Undersized {
+		return {kind = .Binary_Failed, binary = size_error}
+	}
+
+	data := make([]u8, measured)
+	defer delete(data)
+
+	_, encoded := wa.binary_node_encode(data, node)
+
+	if encoded.kind != .None {
+		return {kind = .Binary_Failed, binary = encoded}
+	}
+
+	state_error := wa.state_store_set(socket.store, .Inbox_Message, name, data)
+
+	if state_error.kind != .None {
+		return {kind = .State_Failed, state = state_error}
+	}
+
+	return {}
+}
+
+inbox_stage_many :: proc(socket: ^wa.Socket, count: int) -> wa.Socket_Error {
+	id_buf: [16]u8
+
+	for index in 0 ..< count {
+		id := fmt.bprintf(id_buf[:], "i%04d", index)
+
+		if stage_error := inbox_stage_min(socket, id); stage_error.kind != .None {
+			return stage_error
+		}
+	}
+
+	return {}
+}
+
+inbox_queue_unread :: proc(socket: ^wa.Socket) -> int {
+	if socket.queue_head >= len(socket.queue) {
+		return 0
+	}
+
+	return len(socket.queue) - socket.queue_head
+}
+
+@(test)
+inbox_restore_returns_three_records_in_store_order :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer {
+		wa.socket_close(&f.socket)
+		test_fixtures.negative_ack_destroy(f)
+	}
+
+	assert(inbox_stage_many(&f.socket, 3).kind == .None)
+	assert(wa.socket_inbox_restore(&f.socket).kind == .None)
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 3)
+
+	for index in 0 ..< 3 {
+		event, read_error := wa.socket_read(&f.socket)
+		testing.expect_value(t, read_error.kind, .None)
+		testing.expect(t, event.message != nil)
+
+		if event.message == nil {
+			return
+		}
+
+		id_buf: [16]u8
+		id := fmt.bprintf(id_buf[:], "i%04d", index)
+		testing.expect_value(t, event.message.id, id)
+		wa.socket_message_destroy(event.message)
+	}
+}
+
+@(test)
+inbox_restore_refills_the_row_past_the_live_cap_once :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer {
+		wa.socket_close(&f.socket)
+		test_fixtures.negative_ack_destroy(f)
+	}
+
+	assert(inbox_stage_many(&f.socket, 1025).kind == .None)
+	assert(wa.socket_inbox_restore(&f.socket).kind == .None)
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 1024)
+	testing.expect_value(t, f.socket.queue[0].id, "i0000")
+	testing.expect_value(t, f.socket.queue[1023].id, "i1023")
+
+	for index in 0 ..< 1024 {
+		event, read_error := wa.socket_read(&f.socket)
+		testing.expect_value(t, read_error.kind, .None)
+		testing.expect(t, event.message != nil)
+
+		if event.message == nil {
+			return
+		}
+
+		id_buf: [16]u8
+		id := fmt.bprintf(id_buf[:], "i%04d", index)
+		testing.expect_value(t, event.message.id, id)
+		testing.expect(t, event.message.id != "i1024")
+		wa.socket_message_destroy(event.message)
+	}
+
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 0)
+	event, read_error := wa.socket_read(&f.socket)
+	testing.expect_value(t, read_error.kind, .None)
+	testing.expect(t, event.message != nil)
+
+	if event.message == nil {
+		return
+	}
+
+	defer wa.socket_message_destroy(event.message)
+
+	testing.expect_value(t, event.message.id, "i1024")
+	testing.expect_value(t, inbox_queue_unread(&f.socket), 0)
+}
+
+@(test)
+inbox_live_enqueue_still_fails_at_the_cap :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer {
+		wa.socket_close(&f.socket)
+		test_fixtures.negative_ack_destroy(f)
+	}
+
+	for index in 0 ..< 1024 {
+		id_buf: [16]u8
+		id := fmt.bprintf(id_buf[:], "q%04d", index)
+		message, message_error := wa.socket_message_new("", "222@s.whatsapp.net", id, []u8{1}, false, 1)
+		assert(message_error.kind == .None)
+
+		enqueue_error := wa.socket_query_message_enqueue(&f.socket, {kind = .Message, message = message})
+		testing.expect_value(t, enqueue_error.kind, .None)
+
+		if enqueue_error.kind != .None {
+			return
+		}
+	}
+
+	extra, extra_error := wa.socket_message_new("", "222@s.whatsapp.net", "q1024", []u8{1}, false, 1)
+	assert(extra_error.kind == .None)
+	enqueue_error := wa.socket_query_message_enqueue(&f.socket, {kind = .Message, message = extra})
+	testing.expect_value(t, enqueue_error.kind, .Queue_Full)
+	testing.expect_value(t, f.socket.phase, .Failed)
+}
+
+// Same synthetic peers as inbound_alias_fixture, stopped on the first prekey
+// message so no session or identity pin exists yet.
+inbound_unpinned_prekey :: proc() -> (
+	f: ^test_fixtures.Negative_Ack_Fixture,
+	encrypted: []u8,
+	sender_public: [32]u8,
+) {
+	f = test_fixtures.negative_ack_fixture()
+	sender := inbound_alias_local(0, 100)
+	receiver := inbound_alias_local(96, 200)
+	sender_public = wa.signal_curve_public(sender.identity_private)
+	receiver_public := wa.signal_curve_public(receiver.identity_private)
+	bundle := wa.Signal_Prekey_Bundle {
+		registration_id      = receiver.registration_id,
+		identity_public      = receiver_public,
+		signed_prekey_id     = receiver.signed_prekey_id,
+		signed_prekey_public = wa.signal_curve_public(receiver.signed_prekey_private),
+		has_prekey           = true,
+		prekey_id            = receiver.prekey_id,
+		prekey_public        = wa.signal_curve_public(receiver.prekey_private),
+	}
+
+	signed: [33]u8
+	signed[0] = 5
+	copy(signed[1:], bundle.signed_prekey_public[:])
+	signature, sign_error := wa.signal_curve_sign(receiver.identity_private, signed[:])
+	assert(sign_error == .None)
+	bundle.signed_prekey_signature = signature
+	session: wa.Signal_Session
+	defer wa.signal_session_clear(&session)
+
+	assert(
+		wa.signal_session_init_initiator(
+			&session,
+			sender.identity_private,
+			sender.registration_id,
+			bundle,
+			receiver_public,
+		).kind ==
+		.None,
+	)
+
+	plain, wire: [4096]u8
+	length, message_error := wa.text_message_encode(
+		plain[:],
+		{kind = .Conversation, text = "synthetic unpinned prekey"},
+	)
+	assert(message_error == .None)
+	plain[length] = 1
+	kind, size, error := wa.signal_session_encrypt(&session, wire[:], plain[:length + 1], receiver_public)
+	assert(error.kind == .None && kind == .Prekey)
+	encrypted = make([]u8, size)
+	copy(encrypted, wire[:size])
+	f.auth.credentials.identity_private = receiver.identity_private
+	f.auth.credentials.registration_id = receiver.registration_id
+	f.auth.credentials.signed_prekey_private = receiver.signed_prekey_private
+	f.auth.credentials.signed_prekey_id = receiver.signed_prekey_id
+	f.auth.account.jid_size = copy(f.auth.account.jid[:], "222:1@s.whatsapp.net")
+	f.prekeys.initialized = true
+	f.prekeys.identity_public = receiver_public
+	f.prekeys.count = 1
+	f.prekeys.next_id = receiver.prekey_id + 1
+	f.prekeys.revision = 1
+	f.prekeys.durable_revision = 1
+	f.prekeys.keys[0] = {
+		id      = receiver.prekey_id,
+		private = receiver.prekey_private,
+		public  = bundle.prekey_public,
+		status  = .Published,
+	}
+
+	f.socket.config.prekey_path = fmt.aprintf("%s/prekeys", f.directory)
+
+	return
+}
+
+@(test)
+inbound_unpinned_prekey_stores_identity_only_when_first_contact_is_allowed :: proc(t: ^testing.T) {
+	f, encrypted, sender_public := inbound_unpinned_prekey()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	defer delete(encrypted)
+
+	defer delete(f.socket.config.prekey_path)
+
+	address := "111:1@s.whatsapp.net"
+	node := inbound_alias_node(encrypted, false, false)
+	defer inbound_alias_node_destroy(node)
+
+	node.content.([]wa.Binary_Node)[0].attrs[0].value = "pkmsg"
+	f.socket.config.require_pinned_identity = true
+	_, pinned_before := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, !pinned_before)
+	event, error := inbound_alias_process(f, node)
+	testing.expect_value(t, error.kind, .Identity_Changed)
+	testing.expect_value(t, event.kind, .None)
+	_, pinned_closed := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, !pinned_closed)
+	trusted: [32]u8
+	copy(trusted[:], sender_public[:])
+	session: wa.Signal_Session
+	defer wa.signal_session_clear(&session)
+
+	stage_error := wa.socket_pairwise_decryption_stage(
+		&f.socket,
+		address,
+		address,
+		&session,
+		&trusted,
+		false,
+		false,
+		0,
+	)
+	testing.expect_value(t, stage_error.kind, .Identity_Changed)
+	_, pinned_stage := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, !pinned_stage)
+	f.socket.config.require_pinned_identity = false
+	opened, open_error := inbound_alias_process(f, node)
+	testing.expect_value(t, open_error.kind, .None)
+	testing.expect_value(t, opened.kind, .Message)
+
+	if opened.message != nil {
+		wa.socket_message_destroy(opened.message)
+	}
+
+	stored, found := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, found && len(stored) == 32 && bytes.equal(stored, sender_public[:]))
 }
