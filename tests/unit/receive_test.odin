@@ -1789,3 +1789,52 @@ peer_records_unused_for_the_configured_period_are_evicted_and_pins_kept :: proc(
 	settings, invalid = wa.socket_connect_settings({peer_record_retention = retention})
 	testing.expect(t, invalid.kind == .None && settings.peer_record_retention == retention)
 }
+
+// The success path's last positive-size allocation is the owned plaintext copy.
+// Earlier rejects can fail inside decrypt; those must not look like an empty delivery.
+@(test)
+owned_plaintext_allocation_failure_refuses_the_message :: proc(t: ^testing.T) {
+	allocations := 0
+
+	for reject := 0; reject <= allocations; reject += 1 {
+		f, encrypted := inbound_alias_fixture(false)
+		defer test_fixtures.negative_ack_destroy(f)
+
+		defer delete(encrypted)
+
+		fault := Group_Allocation_Fault{backing = context.allocator, reject = reject}
+		context.allocator = {procedure = group_allocate, data = &fault}
+		payload: []u8
+		err := wa.socket_message_child_decrypt(
+			&f.socket,
+			{tag = "enc", content = encrypted},
+			"",
+			"111:1@s.whatsapp.net",
+			"111:1@s.whatsapp.net",
+			"msg",
+			&payload,
+		)
+		context.allocator = fault.backing
+		defer if payload != nil {
+			crypto.zero_explicit(raw_data(payload), len(payload))
+			delete(payload)
+		}
+
+		if reject == 0 {
+			allocations = fault.calls
+			testing.expect(t, allocations > 1)
+			testing.expect_value(t, err.kind, .None)
+			testing.expect(t, payload != nil)
+			parsed, decode_error := wa.text_message_decode(payload)
+			testing.expect_value(t, decode_error, .None)
+			testing.expect_value(t, parsed.kind, .Conversation)
+			testing.expect_value(t, parsed.text, "synthetic inbound alias")
+		} else if reject == 1 || reject == allocations {
+			testing.expect_value(t, err.kind, .Allocation_Failed)
+			testing.expect_value(t, err.allocation, .Out_Of_Memory)
+			testing.expect(t, payload == nil)
+		} else {
+			testing.expect(t, payload != nil || err.kind != .None)
+		}
+	}
+}
