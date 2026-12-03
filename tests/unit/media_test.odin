@@ -4,6 +4,7 @@ import wire_frames "../fixtures/message_transport"
 import "core:bytes"
 import "core:encoding/hex"
 import "core:mem"
+import "core:strings"
 import "core:sync"
 import "core:testing"
 import "core:time"
@@ -73,7 +74,7 @@ media_upload_later_dial_failure_preserves_earlier_unknown_effect :: proc(t: ^tes
 	testing.expect_value(t, encryption.kind, .None)
 	defer wa.media_metadata_clear(&metadata)
 
-	hosts := []wa.Media_Host{{hostname = "first.invalid"}, {hostname = "second.invalid"}}
+	hosts := []wa.Media_Host{{hostname = "first.whatsapp.net"}, {hostname = "second.whatsapp.net"}}
 
 	_, error := wa.media_upload(
 		storage[:n],
@@ -105,7 +106,7 @@ media_upload_does_not_restart_budget_on_host_fallback :: proc(t: ^testing.T) {
 	testing.expect_value(t, encryption.kind, .None)
 	defer wa.media_metadata_clear(&metadata)
 
-	hosts := []wa.Media_Host{{hostname = "first.invalid"}, {hostname = "second.invalid"}}
+	hosts := []wa.Media_Host{{hostname = "first.whatsapp.net"}, {hostname = "second.whatsapp.net"}}
 
 	_, error := wa.media_upload(
 		storage[:n],
@@ -138,7 +139,7 @@ media_upload_fallback_receives_only_remaining_budget :: proc(t: ^testing.T) {
 	testing.expect_value(t, encryption.kind, .None)
 	defer wa.media_metadata_clear(&metadata)
 
-	hosts := []wa.Media_Host{{hostname = "first.invalid"}, {hostname = "second.invalid"}}
+	hosts := []wa.Media_Host{{hostname = "first.whatsapp.net"}, {hostname = "second.whatsapp.net"}}
 
 	result, error := wa.media_upload(
 		storage[:n],
@@ -435,6 +436,82 @@ writer_media_encoders_match_retired_writer :: proc(t: ^testing.T) {
 	n, err = wa.reaction_checkmark_encode(out[:], key, 1700000000123)
 	testing.expect_value(t, err.kind, wa.Media_Error_Kind.None)
 	writer_expect_hex(t, out[:n], writer_golden_reaction, "reaction")
+}
+
+@(test)
+audio_encode_round_trips_voice_note_without_an_upload_path :: proc(t: ^testing.T) {
+	media_key, file_sha256, file_enc_sha256: [32]u8
+
+	for i in 0 ..< 32 {
+		media_key[i] = u8(i + 1)
+		file_sha256[i] = u8(64 + i)
+		file_enc_sha256[i] = u8(128 + i)
+	}
+
+	for voice_note in ([]bool{true, false}) {
+		message := wa.Media_Message {
+			kind = .Audio,
+			url = "https://mmg.whatsapp.net/audio/test.enc",
+			has_url = true,
+			direct_path = "/audio/test.enc",
+			has_direct_path = true,
+			mime_type = "audio/ogg; codecs=opus",
+			has_mime_type = true,
+			media_key = media_key[:],
+			has_media_key = true,
+			file_sha256 = file_sha256[:],
+			has_file_sha256 = true,
+			file_enc_sha256 = file_enc_sha256[:],
+			has_file_enc_sha256 = true,
+			file_length = 18,
+			has_file_length = true,
+			duration_seconds = 2,
+			has_duration_seconds = true,
+			voice_note = voice_note,
+			has_voice_note = true,
+			media_key_timestamp = 1700000000,
+			has_media_key_timestamp = true,
+			context_info = {
+				stanza_id = "STANZA",
+				has_stanza_id = true,
+			},
+			has_context = true,
+		}
+
+		out: [1024]u8
+		n, err := wa.media_message_encode(out[:], message)
+		testing.expect_value(t, err.kind, wa.Media_Error_Kind.None)
+		testing.expect(t, n > 0)
+		testing.expect_value(t, out[0], u8((8 << 3) | 2))
+
+		decoded, decode_error := wa.media_message_decode(out[:n])
+		testing.expect_value(t, decode_error.kind, wa.Media_Error_Kind.None)
+		testing.expect_value(t, decoded.kind, wa.Media_Kind.Audio)
+		testing.expect_value(t, decoded.duration_seconds, u32(2))
+		testing.expect_value(t, decoded.has_duration_seconds, true)
+		testing.expect_value(t, decoded.voice_note, voice_note)
+		testing.expect_value(t, decoded.has_voice_note, true)
+		testing.expect_value(t, decoded.file_length, u64(18))
+		testing.expect_value(t, decoded.mime_type, "audio/ogg; codecs=opus")
+		testing.expect_value(t, decoded.url, message.url)
+		testing.expect_value(t, decoded.direct_path, message.direct_path)
+		testing.expect_value(t, decoded.media_key_timestamp, i64(1700000000))
+		testing.expect(t, bytes.equal(decoded.media_key, media_key[:]))
+		testing.expect(t, bytes.equal(decoded.file_sha256, file_sha256[:]))
+		testing.expect(t, bytes.equal(decoded.file_enc_sha256, file_enc_sha256[:]))
+		testing.expect_value(t, decoded.context_info.stanza_id, "STANZA")
+		testing.expect(t, decoded.has_context && decoded.context_info.has_stanza_id)
+		testing.expect(t, !decoded.has_caption && !decoded.has_file_name && !decoded.has_title)
+	}
+
+	app_out: [64]u8
+	_, app_error := wa.media_message_encode(app_out[:], wa.Media_Message{kind = .App_State})
+	testing.expect_value(t, app_error.kind, wa.Media_Error_Kind.Invalid_Kind)
+
+	url_dst: [wa.MAX_MEDIA_URL_SIZE]u8
+	url, url_error := wa.media_upload_url(url_dst[:], "mmg.whatsapp.net", "token", .Audio, {})
+	testing.expect_value(t, url_error.kind, wa.Media_Error_Kind.Invalid_Kind)
+	testing.expect_value(t, url, "")
 }
 
 // Hand-decoded Message{reactionMessage: {key{remoteJid "2@g.us", fromMe, id
@@ -922,5 +999,98 @@ owned_media_decrypt_matches_the_copying_path_without_a_second_file_buffer :: pro
 		}
 
 		testing.expect(t, clear)
+	}
+}
+
+@(test)
+media_connection_requires_the_server_jid :: proc(t: ^testing.T) {
+	request_id := "media-conn-1"
+	children := []wa.Binary_Node{{tag = "media_conn"}}
+
+	missing := wa.Binary_Node {
+		tag = "iq",
+		attrs = []wa.Binary_Node_Attribute{{"id", request_id}, {"type", "result"}},
+		content = children,
+	}
+
+	_, missing_error := wa.media_connection_node_decode(missing, request_id)
+	testing.expect_value(t, missing_error.kind, .Unexpected_Response)
+
+	outsider := wa.Binary_Node {
+		tag = "iq",
+		attrs = []wa.Binary_Node_Attribute {
+			{"id", request_id},
+			{"type", "result"},
+			{"from", "evil.example"},
+		},
+		content = children,
+	}
+
+	_, outsider_error := wa.media_connection_node_decode(outsider, request_id)
+	testing.expect_value(t, outsider_error.kind, .Unexpected_Response)
+
+	server := wa.Binary_Node {
+		tag = "iq",
+		attrs = []wa.Binary_Node_Attribute {
+			{"id", request_id},
+			{"type", "result"},
+			{"from", "s.whatsapp.net"},
+		},
+		content = children,
+	}
+
+	target, server_error := wa.media_connection_node_decode(server, request_id)
+	testing.expect_value(t, server_error.kind, .None)
+	testing.expect(t, target != nil && target.tag == "media_conn")
+}
+
+@(test)
+media_upload_url_rejects_hosts_outside_whatsapp_net :: proc(t: ^testing.T) {
+	rejected := []string {
+		"evil.example",
+		"notwhatsapp.net",
+		"whatsapp.net",
+		".whatsapp.net",
+		"whatsapp.net.evil.example",
+	}
+
+	allowed := []string {
+		"first.whatsapp.net",
+		"a.b.whatsapp.net",
+		"mmg.whatsapp.net",
+		"mmg-fallback.whatsapp.net",
+	}
+
+	dst: [wa.MAX_MEDIA_URL_SIZE]u8
+
+	for host in rejected {
+		url, err := wa.media_upload_url(dst[:], host, "token", .Image, {})
+		nodes := []wa.Binary_Node {
+			{tag = "host", attrs = []wa.Binary_Node_Attribute{{"hostname", host}}},
+		}
+
+		count, host_error := wa.media_connection_hosts_validate(nodes)
+		testing.expect_value(t, err.kind, .Invalid_Connection)
+		testing.expect_value(t, url, "")
+		testing.expect_value(t, host_error.kind, .Invalid_Connection)
+		testing.expect_value(t, count, 0)
+	}
+
+	for host in allowed {
+		url, err := wa.media_upload_url(dst[:], host, "token", .Image, {})
+		prefix_buf: [80]u8
+		at := copy(prefix_buf[:], "https://")
+		at += copy(prefix_buf[at:], host)
+		at += copy(prefix_buf[at:], "/")
+		nodes := []wa.Binary_Node {
+			{tag = "host", attrs = []wa.Binary_Node_Attribute{{"hostname", host}}},
+		}
+
+		count, host_error := wa.media_connection_hosts_validate(nodes)
+		testing.expect_value(t, err.kind, .None)
+		testing.expect(t, strings.has_prefix(url, string(prefix_buf[:at])))
+		testing.expect(t, strings.contains(url, "?auth="))
+		testing.expect_value(t, host_error.kind, .None)
+		testing.expect_value(t, count, 1)
 	}
 }

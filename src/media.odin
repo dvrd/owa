@@ -563,7 +563,7 @@ media_download_url :: proc(dst: []u8, message: Media_Message) -> (url: string, e
 }
 
 media_message_encode :: proc(dst: []u8, message: Media_Message) -> (int, Media_Error) {
-	if message.kind != .Image && message.kind != .Document {
+	if message.kind != .Image && message.kind != .Document && message.kind != .Audio {
 		return 0, {kind = .Invalid_Kind}
 	}
 
@@ -1058,6 +1058,8 @@ media_emit_envelope :: proc(writer: ^Protobuf_Writer, message: Media_Message) {
 	field := cast(u32)3
 	if message.kind == .Document {
 		field = 7
+	} else if message.kind == .Audio {
+		field = 8
 	}
 
 	protobuf_write_header(writer, field, measure.at)
@@ -1067,6 +1069,11 @@ media_emit_envelope :: proc(writer: ^Protobuf_Writer, message: Media_Message) {
 media_emit_body :: proc(writer: ^Protobuf_Writer, message: Media_Message) {
 	m := message
 	if !media_emit_kind_validate(writer, m) {
+		return
+	}
+
+	if m.kind == .Audio {
+		media_emit_audio_body(writer, m)
 		return
 	}
 
@@ -1103,6 +1110,85 @@ media_emit_body :: proc(writer: ^Protobuf_Writer, message: Media_Message) {
 
 		if !media_emit_integer_context_fields(writer, m, number, timestamp) {
 			return
+		}
+	}
+}
+
+// Field numbers follow decode_audio_message, not the image or document map.
+media_emit_audio_body :: proc(writer: ^Protobuf_Writer, message: Media_Message) {
+	m := message
+	strings_to_write := [?]struct {
+		number:  u32,
+		value:   string,
+		present: bool,
+	} {
+		{1, m.url, m.has_url || len(m.url) > 0},
+		{2, m.mime_type, m.has_mime_type || len(m.mime_type) > 0},
+		{9, m.direct_path, m.has_direct_path || len(m.direct_path) > 0},
+	}
+
+	bytes_to_write := [?]struct {
+		number:  u32,
+		data:    []u8,
+		present: bool,
+	} {
+		{3, m.file_sha256, m.has_file_sha256 || len(m.file_sha256) > 0},
+		{7, m.media_key, m.has_media_key || len(m.media_key) > 0},
+		{8, m.file_enc_sha256, m.has_file_enc_sha256 || len(m.file_enc_sha256) > 0},
+	}
+
+	for number in 1 ..= 17 {
+		for field in strings_to_write {
+			if field.number == cast(u32)number && field.present {
+				protobuf_write_string(writer, field.number, field.value)
+			}
+		}
+
+		for field in bytes_to_write {
+			if field.number != cast(u32)number || !field.present {
+				continue
+			}
+
+			if len(field.data) != 32 {
+				writer.err = .Invalid_Metadata
+
+				return
+			}
+
+			protobuf_write_bytes(writer, field.number, field.data)
+		}
+
+		if number == 4 && (m.has_file_length || m.file_length != 0) {
+			protobuf_write_uint(writer, 4, m.file_length)
+		}
+
+		if number == 5 && (m.has_duration_seconds || m.duration_seconds != 0) {
+			protobuf_write_uint(writer, 5, cast(u64)m.duration_seconds)
+		}
+
+		if number == 6 && (m.has_voice_note || m.voice_note) {
+			protobuf_write_uint(writer, 6, m.voice_note ? 1 : 0)
+		}
+
+		if number == 10 && (m.has_media_key_timestamp || m.media_key_timestamp != 0) {
+			protobuf_write_uint(writer, 10, cast(u64)m.media_key_timestamp)
+		}
+
+		if number == 17 && m.has_context {
+			measure := Protobuf_Writer {
+				target  = writer.target,
+				measure = true,
+			}
+
+			media_emit_context(&measure, m.context_info)
+
+			if measure.err != .None {
+				writer.err, writer.protobuf = measure.err, measure.protobuf
+				return
+			}
+
+			protobuf_write_header(writer, 17, measure.at)
+			media_emit_context(writer, m.context_info)
 		}
 	}
 }
@@ -1182,7 +1268,7 @@ media_emit_integer_context_fields :: proc(
 		if number == 7 && (m.has_width || m.width != 0) {
 			protobuf_write_uint(writer, 7, cast(u64)m.width)
 		}
-	} else if number == 6 && (m.has_page_count || m.page_count != 0) {
+	} else if m.kind == .Document && number == 6 && (m.has_page_count || m.page_count != 0) {
 		protobuf_write_uint(writer, 6, cast(u64)m.page_count)
 	}
 
@@ -1674,7 +1760,8 @@ media_connection_node_decode :: proc(
 
 	if node.tag != "iq" ||
 	   id != request_id ||
-	   present && (from != "s.whatsapp.net" && from != "@s.whatsapp.net") {
+	   !present ||
+	   (from != "s.whatsapp.net" && from != "@s.whatsapp.net") {
 		return nil, {kind = .Unexpected_Response}
 	}
 
@@ -1719,7 +1806,7 @@ media_connection_hosts_validate :: proc(hosts: []Binary_Node) -> (int, Media_Err
 		hostname, _ := node_attr(host, "hostname")
 		_, valid_limit := read_media_host_upload_limit(host)
 
-		if !media_hostname_valid(hostname) || !valid_limit || count >= MAX_MEDIA_HOSTS {
+		if !media_upload_host_allowed(hostname) || !valid_limit || count >= MAX_MEDIA_HOSTS {
 			return 0, {kind = .Invalid_Connection}
 		}
 
@@ -1755,7 +1842,7 @@ media_upload_url :: proc(
 	string,
 	Media_Error,
 ) {
-	if !media_hostname_valid(hostname) ||
+	if !media_upload_host_allowed(hostname) ||
 	   len(auth) == 0 ||
 	   len(auth) > 4096 ||
 	   !utf8.valid_string(auth) {
@@ -2276,6 +2363,17 @@ media_hostname_valid :: proc(host: string) -> bool {
 	}
 
 	return label > 0 && label <= 63
+}
+
+// Auth travels in the upload query string, so the host must sit under whatsapp.net.
+media_upload_host_allowed :: proc(host: string) -> bool {
+	if !media_hostname_valid(host) {
+		return false
+	}
+
+	suffix := ".whatsapp.net"
+
+	return len(host) > len(suffix) && strings.has_suffix(host, suffix)
 }
 
 Media_Retry_Result :: enum {
