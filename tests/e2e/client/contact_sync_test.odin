@@ -157,11 +157,30 @@ contact_sync_searches_saved_names_and_resumes_after_restart :: proc(t: ^testing.
 	assert(receive_error.kind == .None && event.message != nil)
 	testing.expect_value(t, event.message.id, "during-contact-sync")
 	testing.expect_value(t, event.message.recipient, "333@s.whatsapp.net")
+	inbox_name, inbox_key_error := wa.socket_inbox_key(
+		&peer.socket,
+		event.message.group,
+		event.message.participant,
+		event.message.id,
+	)
+
+	assert(inbox_key_error.kind == .None)
+	defer delete(inbox_name)
+
+	_, inbox_kept := wa.state_store_get(&peer.store, .Inbox_Message, inbox_name)
+	testing.expect(t, inbox_kept)
 	assert(wa.socket_inbox_restore(&peer.socket).kind == .None)
-	restored_event, restored_error := wa.socket_read(&peer.socket)
-	assert(restored_error.kind == .None && restored_event.message != nil)
-	testing.expect_value(t, restored_event.message.recipient, "333@s.whatsapp.net")
-	wa.socket_message_destroy(restored_event.message)
+	unread_from := peer.socket.queue_head
+
+	if unread_from < 0 {
+		unread_from = 0
+	}
+
+	for index in unread_from ..< len(peer.socket.queue) {
+		queued := peer.socket.queue[index]
+		testing.expect(t, queued == nil || queued.id != "during-contact-sync")
+	}
+
 	wa.socket_message_destroy(event.message)
 	found, _, e := wa.search_contact_jids(&peer.store, " DaNiEL ")
 	defer delete(found)

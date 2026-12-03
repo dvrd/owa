@@ -1860,25 +1860,138 @@ socket_complete_inbox :: proc(
 		return {kind = .State_Failed, state = e}
 	}
 
-	return socket_store_commit(socket, &candidate)
+	if e := socket_store_commit(socket, &candidate); e.kind != .None {
+		return e
+	}
+
+	// A later row may reuse this name. Drop it only after the delete commits.
+	socket_inbox_outstanding_remove(socket, name)
+
+	return {}
 }
 
-socket_inbox_restore :: proc(socket: ^Socket) -> Socket_Error {
-	if socket == nil ||
-	   socket.store == nil ||
-	   !socket.store.initialized ||
-	   len(socket.queue) != 0 {
-		return {kind = .Invalid_State}
+@(private)
+socket_inbox_outstanding_clear :: proc(socket: ^Socket) {
+	if socket == nil || socket.inbox_outstanding == nil {
+		return
+	}
+
+	for key in socket.inbox_outstanding {
+		delete(key)
+	}
+
+	delete(socket.inbox_outstanding)
+	socket.inbox_outstanding = nil
+}
+
+@(private)
+socket_inbox_outstanding_remove :: proc(socket: ^Socket, name: string) {
+	if socket == nil || socket.inbox_outstanding == nil {
+		return
+	}
+
+	key, _ := delete_key(&socket.inbox_outstanding, name)
+
+	if key != "" {
+		delete(key)
+	}
+}
+
+// Remember a delivered message so a later refill does not copy that inbox row again.
+// Allocation_Failed means the name was not recorded. Any other error cannot match a stored name.
+@(private)
+socket_inbox_note_outstanding :: proc(socket: ^Socket, message: ^Socket_Message) -> Socket_Error {
+	if socket == nil || message == nil || socket.store == nil || !socket.store.initialized {
+		return {}
+	}
+
+	name, name_error := socket_inbox_key(socket, message.group, message.participant, message.id)
+
+	if name_error.kind != .None {
+		return name_error
+	}
+	defer delete(name)
+
+	if socket.inbox_outstanding != nil && name in socket.inbox_outstanding {
+		return {}
+	}
+
+	clone, allocation := strings.clone(name)
+
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
+
+	if socket.inbox_outstanding == nil {
+		socket.inbox_outstanding = make(map[string]bool)
+	}
+
+	if _, insert_error := map_insert(&socket.inbox_outstanding, clone, true); insert_error != nil {
+		delete(clone)
+
+		return {kind = .Allocation_Failed, allocation = insert_error}
+	}
+
+	return {}
+}
+
+// Copy inbox rows that are not already queued or outstanding, up to 1024 unread.
+// Does not delete store rows. socket_receive_wire is not called from here.
+@(private)
+socket_inbox_refill :: proc(socket: ^Socket) -> Socket_Error {
+	if socket == nil || socket.store == nil || !socket.store.initialized {
+		return {}
+	}
+
+	if socket_queue_unread(socket) == 0 {
+		socket_queue_compact(socket)
+	}
+
+	queued: map[string]bool
+
+	if socket_queue_unread(socket) > 0 {
+		queued = make(map[string]bool)
+	}
+	defer {
+		if queued != nil {
+			for key in queued {
+				delete(key)
+			}
+
+			delete(queued)
+		}
+	}
+
+	for index in socket.queue_head ..< len(socket.queue) {
+		message := socket.queue[index]
+		key, key_error := socket_inbox_key(socket, message.group, message.participant, message.id)
+
+		if key_error.kind != .None {
+			return key_error
+		}
+
+		if _, allocation := map_insert(&queued, key, true); allocation != nil {
+			delete(key)
+
+			return {kind = .Allocation_Failed, allocation = allocation}
+		}
 	}
 
 	pending := make([dynamic]^Socket_Message)
 	defer delete(pending)
+
+	names := make([dynamic]string)
+	defer delete(names)
 
 	success := false
 	defer {
 		if !success {
 			for message in pending {
 				socket_message_destroy(message)
+			}
+
+			for name in names {
+				delete(name)
 			}
 		}
 	}
@@ -1888,30 +2001,93 @@ socket_inbox_restore :: proc(socket: ^Socket) -> Socket_Error {
 			continue
 		}
 
+		already_outstanding := socket.inbox_outstanding != nil && record.name in socket.inbox_outstanding
+		already_queued := queued != nil && record.name in queued
+
+		if already_outstanding || already_queued {
+			continue
+		}
+
+		if socket_queue_unread(socket) + len(pending) >= 1024 {
+			break
+		}
+
 		message, message_error := socket_inbox_record_restore(socket, record)
+
 		if message_error.kind != .None {
+			socket_message_destroy(message)
+
 			return message_error
 		}
 
-		_, ae := append(&pending, message)
+		clone, allocation := strings.clone(record.name)
 
-		if ae != nil {
+		if allocation != nil {
 			socket_message_destroy(message)
-			return {kind = .Allocation_Failed, allocation = ae}
+
+			return {kind = .Allocation_Failed, allocation = allocation}
+		}
+
+		if _, append_error := append(&pending, message); append_error != nil {
+			socket_message_destroy(message)
+			delete(clone)
+
+			return {kind = .Allocation_Failed, allocation = append_error}
+		}
+
+		if _, append_error := append(&names, clone); append_error != nil {
+			delete(clone)
+
+			return {kind = .Allocation_Failed, allocation = append_error}
 		}
 	}
 
+	base := len(socket.queue)
+
 	for message in pending {
-		// Roll back queue ownership on allocation failure.
-		if _, ae := append(&socket.queue, message); ae != nil {
-			clear(&socket.queue)
-			return {kind = .Allocation_Failed, allocation = ae}
+		if _, append_error := append(&socket.queue, message); append_error != nil {
+			if len(socket.queue) > base {
+				remove_range(&socket.queue, base, len(socket.queue))
+			}
+
+			return {kind = .Allocation_Failed, allocation = append_error}
+		}
+	}
+
+	if len(names) > 0 && socket.inbox_outstanding == nil {
+		socket.inbox_outstanding = make(map[string]bool)
+	}
+
+	for name, index in names {
+		if _, insert_error := map_insert(&socket.inbox_outstanding, name, true); insert_error != nil {
+			for previous in names[:index] {
+				delete_key(&socket.inbox_outstanding, previous)
+			}
+
+			if len(socket.queue) > base {
+				remove_range(&socket.queue, base, len(socket.queue))
+			}
+
+			return {kind = .Allocation_Failed, allocation = insert_error}
 		}
 	}
 
 	success = true
 
 	return {}
+}
+
+socket_inbox_restore :: proc(socket: ^Socket) -> Socket_Error {
+	if socket == nil ||
+	   socket.store == nil ||
+	   !socket.store.initialized ||
+	   socket_queue_unread(socket) != 0 {
+		return {kind = .Invalid_State}
+	}
+
+	socket_queue_compact(socket)
+
+	return socket_inbox_refill(socket)
 }
 
 socket_inbox_record_restore :: proc(

@@ -176,6 +176,11 @@ Socket :: struct {
 		Active,
 	},
 	queue:                       [dynamic]^Socket_Message,
+	queue_head:                  int,
+	// Names of inbox rows copied onto the queue and not yet completed. The set
+	// can cover the whole store. Names are much smaller than a second copy of
+	// each message body, which is what an unbounded queue would retain.
+	inbox_outstanding:           map[string]bool,
 	query_depth:                 int,
 	deferred_retries:            [dynamic]Binary_Document,
 	pending_media_retry:         [dynamic]Binary_Document,
@@ -365,8 +370,18 @@ socket_close :: proc(socket: ^Socket) {
 		message_connection_close(&socket.websocket)
 	}
 
-	for message in socket.queue {
-		socket_message_destroy(message)
+	head := socket.queue_head
+
+	if head < 0 {
+		head = 0
+	}
+
+	if head > len(socket.queue) {
+		head = len(socket.queue)
+	}
+
+	for index in head ..< len(socket.queue) {
+		socket_message_destroy(socket.queue[index])
 	}
 
 	delete(socket.queue)
@@ -383,6 +398,8 @@ socket_close :: proc(socket: ^Socket) {
 	delete(socket.pending_media_retry)
 	socket.pending_media_retry = nil
 	socket.queue = nil
+	socket.queue_head = 0
+	socket_inbox_outstanding_clear(socket)
 	socket.provision_stage = .None
 	socket.provision_deadline = {}
 
@@ -698,7 +715,7 @@ socket_handle_activation_response :: proc(
 		return {}, socket_fail(socket, e)
 	}
 
-	if len(socket.queue) == 0 {
+	if socket_queue_unread(socket) == 0 {
 		if e := socket_inbox_restore(socket); e.kind != .None {
 			return {}, socket_fail(socket, e)
 		}
@@ -822,15 +839,99 @@ socket_fail :: proc(socket: ^Socket, err: Socket_Error) -> Socket_Error {
 	return err
 }
 
+@(private)
+socket_queue_unread :: proc(socket: ^Socket) -> int {
+	if socket == nil || socket.queue_head >= len(socket.queue) {
+		return 0
+	}
+
+	return len(socket.queue) - socket.queue_head
+}
+
+// Drop a delivered prefix in one slice. Callers already own those messages.
+@(private)
+socket_queue_compact :: proc(socket: ^Socket) {
+	if socket == nil || socket.queue_head <= 0 {
+		return
+	}
+
+	if socket.queue_head > len(socket.queue) {
+		socket.queue_head = len(socket.queue)
+	}
+
+	if socket.queue_head != len(socket.queue) && socket.queue_head < 256 {
+		return
+	}
+
+	remove_range(&socket.queue, 0, socket.queue_head)
+	socket.queue_head = 0
+}
+
+// The queue keeps the message when its inbox name could not be recorded.
+// The caller does not receive it, and the store row stays.
+@(private)
+socket_read_hold_unnoted :: proc(
+	socket: ^Socket,
+	message: ^Socket_Message,
+	note_error: Socket_Error,
+) -> (
+	Socket_Event,
+	Socket_Error,
+) {
+	if socket.queue_head > 0 &&
+	   socket.queue_head <= len(socket.queue) &&
+	   socket.queue[socket.queue_head - 1] == message {
+		socket.queue_head -= 1
+
+		return {}, note_error
+	}
+
+	if _, append_error := append(&socket.queue, message); append_error != nil {
+		socket_message_destroy(message)
+
+		return {}, {kind = .Allocation_Failed, allocation = append_error}
+	}
+
+	return {}, note_error
+}
+
 // Queued events retain their owned storage while synchronous IQ queries run.
+// An empty queue refills at most 1024 durable inbox rows before reading the wire.
 socket_read :: proc(socket: ^Socket) -> (Socket_Event, Socket_Error) {
-	if socket != nil && len(socket.queue) > 0 {
-		message := socket.queue[0]
-		ordered_remove(&socket.queue, 0)
+	if socket != nil && socket_queue_unread(socket) == 0 &&
+	   socket.phase != .Closed && socket.phase != .Failed {
+		socket_queue_compact(socket)
+
+		if refill_error := socket_inbox_refill(socket); refill_error.kind != .None {
+			return {}, refill_error
+		}
+	}
+
+	if socket != nil && socket_queue_unread(socket) > 0 {
+		message := socket.queue[socket.queue_head]
+		socket.queue_head += 1
+		socket_queue_compact(socket)
+
+		if note_error := socket_inbox_note_outstanding(socket, message);
+		   note_error.kind == .Allocation_Failed {
+			return socket_read_hold_unnoted(socket, message, note_error)
+		}
+
 		return {kind = .Message, message = message}, {}
 	}
 
-	return socket_receive_wire(socket)
+	event, wire_error := socket_receive_wire(socket)
+
+	if wire_error.kind != .None || event.kind != .Message || event.message == nil {
+		return event, wire_error
+	}
+
+	if note_error := socket_inbox_note_outstanding(socket, event.message);
+	   note_error.kind == .Allocation_Failed {
+		return socket_read_hold_unnoted(socket, event.message, note_error)
+	}
+
+	return event, wire_error
 }
 
 // Existing callers of socket_receive also receive events queued by synchronous queries.
@@ -916,7 +1017,7 @@ socket_poll :: proc(
 		return false, {kind = .Invalid_Config}
 	}
 
-	if len(socket.queue) > 0 {
+	if socket_queue_unread(socket) > 0 {
 		return true, {}
 	}
 
@@ -1051,7 +1152,7 @@ socket_query_send :: proc(socket: ^Socket, request: Binary_Node) -> Socket_Error
 }
 
 socket_query_message_enqueue :: proc(socket: ^Socket, event: Socket_Event) -> Socket_Error {
-	if len(socket.queue) >= 1024 {
+	if socket_queue_unread(socket) >= 1024 {
 		socket_message_destroy(event.message)
 		return socket_fail(socket, {kind = .Queue_Full})
 	}
