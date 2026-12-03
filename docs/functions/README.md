@@ -1,20 +1,22 @@
 # Function catalog
 
-This catalog covers **1,324 named functions and bound callbacks** in the WhatsApp repository. Entries follow declaration order within each file. Each links to the implementation and describes its behavior.
+This catalog covers **1,330 named functions and bound callbacks** in the WhatsApp repository. Entries follow declaration order within each file. Each links to the implementation and describes its behavior.
 
 | Area | Entries | What it covers |
 |---|---:|---|
-| [Client library](library.md) | 642 | WhatsApp connection, pairing, addressing, messages, Signal encryption, media, codecs and persistent state. |
+| [Client library](library.md) | 643 | WhatsApp connection, pairing, addressing, messages, Signal encryption, media, codecs and persistent state. |
 | [Tools](tools.md) | 131 | Release checks and upstream protocol review. |
-| [Tests and harnesses](tests.md) | 551 | Test assertions, fixtures, synthetic peers, recovery campaigns, subprocess controls and test runners. |
+| [Tests and harnesses](tests.md) | 556 | Test assertions, fixtures, synthetic peers, recovery campaigns, subprocess controls and test runners. |
 
 ## Running checks
 
-Run `task hooks:install` once per clone to enable the pre-push hook. The hook runs `task check` on each distinct commit at the tip of a ref being pushed. A failing test blocks the push. Run `task check` directly to test uncommitted edits. Both use the local Odin compiler and shared packages. Set `ODIN` and `WEBTOOLS_SHARED` to override their locations.
+Run `task hooks:install` once per clone to enable the pre-push hook. A fresh clone does not install the hook, and `core.hooksPath` is not set until that task. The hook runs `task check` once per distinct commit at the tip of a ref being pushed. A failing test blocks the push.
 
-Each `src/<module>.odin` has one unit test file at `tests/<module>_test.odin`. The protocol watcher pairs each `tools/protocol_watcher/src/<module>.odin` with `tools/protocol_watcher/tests/<module>_test.odin`. `task check` verifies both sets of filenames. End-to-end suites live in `tests/e2e/`. Shared test data and helpers live in `tests/fixtures/`.
+`task check` and `task test` run `tools/ci` in locked mode. `task test` remains an alias of `task check` and stays the full locked suite. For `task check`, `ODIN` must be the revision in `ODIN_VERSION`. The runner then installs the locked Surf and async trees and sets `WEBTOOLS_SHARED`. `task check:local` is the local-compiler run and uses the local shared collection.
 
-- `task test:odin -- --package .` runs the client unit tests against this checkout.
+Unit tests are `tests/unit/<file>_test.odin`. Watcher tests are `tests/unit/protocol_watcher/`. `task check` verifies those filename pairs. End-to-end suites live in `tests/e2e/`. Shared test data and helpers live in `tests/fixtures/`.
+
+- `task test:odin -- --package tests/unit` runs the client unit suite.
 - `task test:odin -- --package e2e` runs all end-to-end suites. Use `--package e2e/encrypted_recovery` to run only the subprocess recovery tests.
 - `task test:protocol` runs the watcher's unit and end-to-end suites.
 - `task check -- -sanitize:address` and `task check -- -sanitize:thread` run the full suite with instrumentation.

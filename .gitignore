@@ -28,5 +28,3 @@ node_modules/
 
 # Public certificate test vectors.
 !tests/fixtures/certificate_policy/*.bin
-
-docs/

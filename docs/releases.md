@@ -16,6 +16,8 @@ While the version is below `v1.0.0`, a breaking title is a minor bump like a fea
 
 If publication fails, rerun **Release owa** in GitHub Actions. It resumes from the last published version and processes outstanding merges in order. The protocol watcher keeps its own checksum-based tags.
 
+Release owa also starts from `workflow_dispatch` with required inputs `merge_sha` and `pr_title`, for a merge commit already on `main`, when `pull_request_target` does not run.
+
 ## Checking the release inputs
 
 The Taskfile invokes the Odin program in `tools/ci`. To run the tools directly, build once with `odin build tools/ci -out:/tmp/owa-ci` and invoke the binary from the repository root. For example, `/tmp/owa-ci test --package tests/unit` runs the library suite and `/tmp/owa-ci locked` runs the release checks.
