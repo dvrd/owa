@@ -321,6 +321,234 @@ socket_send_text :: proc(
 	return socket_send_group(socket, group, buffer[:n], message_id = message_id)
 }
 
+// One device JID supplied by the caller. Group fanout discovers devices with
+// its usync query; this send does not issue one. The stanza copies the private
+// inbound attributes: id, type text, and an enc child. Outbound destination is
+// to. category is omitted, so this is not a peer control message.
+socket_send_private_text :: proc(
+	socket: ^Socket,
+	jid, text: string,
+	message_id: string = "",
+) -> (
+	string,
+	Socket_Error,
+) {
+	if group_jid_valid(jid) || !device_user_jid_valid(jid, true) {
+		return "", {kind = .Invalid_Config}
+	}
+
+	if text == "" ||
+	   len(text) > MAX_SIGNAL_PLAINTEXT_SIZE ||
+	   (message_id != "" && !socket_inbox_id_valid(message_id)) {
+		return "", {kind = .Invalid_Config}
+	}
+
+	if socket == nil ||
+	   socket.phase != .Online ||
+	   socket.store == nil ||
+	   !socket.store.initialized ||
+	   socket.prekeys == nil {
+		return "", {kind = .Invalid_State}
+	}
+
+	message := Text_Message {
+		kind = .Conversation,
+		text = text,
+	}
+
+	buffer, buffer_allocation := make([]u8, min(MAX_SIGNAL_PLAINTEXT_SIZE, len(text) + 1024))
+	if buffer_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = buffer_allocation}
+	}
+	defer {
+		crypto.zero_explicit(raw_data(buffer), len(buffer))
+		delete(buffer)
+	}
+
+	n, err := text_message_encode(buffer, message)
+	if err != .None {
+		return "", {kind = .Message_Failed, message = err}
+	}
+
+	if n + 16 > MAX_SIGNAL_PLAINTEXT_SIZE {
+		return "", {kind = .Invalid_State}
+	}
+
+	id: string
+	if message_id != "" {
+		cloned, allocation := strings.clone(message_id)
+		if allocation != nil {
+			return "", {kind = .Allocation_Failed, allocation = allocation}
+		}
+
+		id = cloned
+	} else {
+		id = generate_outbound_message_id()
+	}
+
+	success := false
+	defer if !success {
+		delete(id)
+	}
+
+	candidate: State_Store
+	defer state_store_clear(&candidate)
+
+	if clone_error := socket_store_clone(&candidate, socket.store); clone_error.kind != .None {
+		return "", clone_error
+	}
+
+	staged := new(Socket)
+	if staged == nil {
+		return "", {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer free(staged)
+
+	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
+
+	session := new(Signal_Session)
+	if session == nil {
+		return "", {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer {
+		signal_session_clear(session)
+		free(session)
+	}
+
+	if session_error := socket_outgoing_session(socket, jid, session, &candidate);
+	   session_error.kind != .None {
+		return "", session_error
+	}
+
+	padded := pad_outbound_message(buffer[:n])
+	defer {
+		crypto.zero_explicit(raw_data(padded), len(padded))
+		delete(padded)
+	}
+
+	_, required, measured := signal_session_encrypt(
+		session,
+		nil,
+		padded,
+		session.remote_identity_public,
+	)
+	if measured.kind != .Destination_Undersized {
+		return "", {kind = .Signal_Failed, signal = measured}
+	}
+
+	cipher, cipher_allocation := make([]u8, required)
+	if cipher_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = cipher_allocation}
+	}
+	defer {
+		crypto.zero_explicit(raw_data(cipher), len(cipher))
+		delete(cipher)
+	}
+
+	kind, written, encrypt_error := signal_session_encrypt(
+		session,
+		cipher,
+		padded,
+		session.remote_identity_public,
+	)
+	if encrypt_error.kind != .None {
+		return "", {kind = .Signal_Failed, signal = encrypt_error}
+	}
+
+	enc_type := "pkmsg" if kind == .Prekey else "msg"
+	enc_attrs := [2]Binary_Node_Attribute {
+		{"v", "2"},
+		{"type", enc_type},
+	}
+
+	children := [2]Binary_Node {
+		{
+			tag = "enc",
+			attrs = enc_attrs[:],
+			content = cipher[:written],
+		},
+		{},
+	}
+
+	count := 1
+	identity: [MAX_PAIRING_IDENTITY_SIZE]u8
+	if kind == .Prekey {
+		if socket.auth == nil {
+			return "", {kind = .Invalid_State}
+		}
+
+		account := &socket.auth.account
+		identity_size, identity_error := pairing_signed_identity_encode(
+			identity[:],
+			{
+				details = account.details[:account.details_size],
+				account_signature_key = account.account_signature_key[:],
+				account_signature = account.account_signature[:],
+				device_signature = account.device_signature[:],
+			},
+			true,
+		)
+		if identity_error != .None {
+			return "", {kind = .Protocol_Error}
+		}
+
+		children[1] = {
+			tag = "device-identity",
+			content = identity[:identity_size],
+		}
+
+		count = 2
+	}
+
+	attrs := [3]Binary_Node_Attribute {
+		{"id", id},
+		{"type", "text"},
+		{"to", jid},
+	}
+
+	node := Binary_Node {
+		tag = "message",
+		attrs = attrs[:],
+		content = children[:count],
+	}
+
+	size, node_measured := binary_node_encode(nil, node)
+	if node_measured.kind != .Destination_Undersized {
+		return "", {kind = .Binary_Failed, binary = node_measured}
+	}
+
+	wire, wire_allocation := make([]u8, size)
+	if wire_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = wire_allocation}
+	}
+	defer delete(wire)
+
+	_, encoded := binary_node_encode(wire, node)
+	if encoded.kind != .None {
+		return "", {kind = .Binary_Failed, binary = encoded}
+	}
+
+	if stage_error := socket_stage_session(staged, jid, session); stage_error.kind != .None {
+		return "", stage_error
+	}
+
+	if stored := state_store_set(&candidate, .Outbound_Message, id, wire); stored.kind != .None {
+		return "", {kind = .State_Failed, state = stored}
+	}
+
+	if commit_error := socket_store_commit(socket, &candidate); commit_error.kind != .None {
+		return "", commit_error
+	}
+
+	success = true
+	if write_error := socket_write(socket, wire); write_error.kind != .None {
+		return id, write_error
+	}
+
+	return id, {}
+}
+
 // Returns an owned message ID. Caller releases it after retaining its value
 // wherever application quote/confirmation tracking requires it.
 socket_send_group :: proc(

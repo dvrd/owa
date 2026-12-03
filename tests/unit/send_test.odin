@@ -8,7 +8,9 @@ import "core:os"
 import "core:strings"
 import "core:testing"
 import "core:time"
+import "../fixtures/message_transport"
 import test_fixtures "../fixtures/client"
+import "shared:surf"
 import wa "shared:whatsapp"
 
 @(test)
@@ -526,4 +528,177 @@ outgoing_identity_validate_gates_a_missing_pin_on_the_socket_setting :: proc(t: 
 		kept, found := wa.state_store_get(&store, .Identity, address)
 		testing.expect(t, found && bytes.equal(kept, other[:]))
 	}
+}
+
+Private_Text_Fixture :: struct {
+	directory, path: string,
+	store:           wa.State_Store,
+	auth:            wa.Auth_State,
+	prekeys:         wa.Prekey_Store,
+	socket:          wa.Socket,
+}
+
+private_text_fixture :: proc() -> ^Private_Text_Fixture {
+	fixture := new(Private_Text_Fixture)
+	directory, error := os.make_directory_temp("", "whatsapp-private-text-*", context.allocator)
+	assert(error == nil)
+	fixture.directory = directory
+	fixture.path = fmt.aprintf("%s/state", directory)
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&fixture.store, identity).kind == .None)
+	fixture.socket = {
+		phase = .Online,
+		auth = &fixture.auth,
+		store = &fixture.store,
+		prekeys = &fixture.prekeys,
+		config = {state_path = fixture.path, query_timeout = time.Millisecond},
+	}
+
+	return fixture
+}
+
+private_text_fixture_destroy :: proc(fixture: ^Private_Text_Fixture) {
+	wa.state_store_clear(&fixture.store)
+	assert(os.remove_all(fixture.directory) == nil)
+	delete(fixture.path)
+	delete(fixture.directory)
+	free(fixture)
+}
+
+private_text_outbound_count :: proc(store: ^wa.State_Store) -> int {
+	count := 0
+	for record in store.records {
+		if record.kind == .Outbound_Message {
+			count += 1
+		}
+	}
+
+	return count
+}
+
+Private_Text_Probe :: struct {
+	inner: test_fixtures.Send_Id_Wire,
+	store: ^wa.State_Store,
+	id:    string,
+	ready: bool,
+}
+
+private_text_probe_send :: proc(data: rawptr, source: []u8) -> (int, surf.WebSocket_Error) {
+	probe := cast(^Private_Text_Probe)data
+	_, found := wa.state_store_get(probe.store, .Outbound_Message, probe.id)
+	probe.ready = found
+
+	return test_fixtures.send_id_wire_write(&probe.inner, source)
+}
+
+@(test)
+private_text_rejects_a_group_jid_and_empty_text :: proc(t: ^testing.T) {
+	fixture := private_text_fixture()
+	defer private_text_fixture_destroy(fixture)
+
+	revision := fixture.store.revision
+	records := len(fixture.store.records)
+	for row in ([]struct {
+			jid, text: string,
+		}{{"123@g.us", "hello"}, {"222:1@s.whatsapp.net", ""}}) {
+		id, error := wa.socket_send_private_text(&fixture.socket, row.jid, row.text)
+		delete(id)
+		testing.expect_value(t, error.kind, .Invalid_Config)
+		testing.expect_value(t, fixture.socket.phase, .Online)
+		testing.expect_value(t, fixture.socket.sequence, u64(0))
+	}
+
+	testing.expect_value(t, fixture.store.revision, revision)
+	testing.expect_value(t, len(fixture.store.records), records)
+	testing.expect_value(t, private_text_outbound_count(&fixture.store), 0)
+}
+
+@(test)
+private_text_existing_session_commits_before_it_writes :: proc(t: ^testing.T) {
+	fixture := private_text_fixture()
+	defer private_text_fixture_destroy(fixture)
+
+	jid := "222:1@s.whatsapp.net"
+	message_id := "private-text-1"
+	group_partial_session_install(&fixture.store, jid)
+	probe := Private_Text_Probe {
+		store = &fixture.store,
+		id = message_id,
+	}
+
+	test_fixtures.send_id_wire_connect(&fixture.socket, &probe.inner)
+	defer wa.frame_transport_clear(&fixture.socket.client.frames)
+
+	fixture.socket.websocket.data = &probe
+	fixture.socket.websocket.write = message_transport.writer(private_text_probe_send)
+	id, error := wa.socket_send_private_text(&fixture.socket, jid, "hello", message_id = message_id)
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, .None)
+	testing.expect_value(t, id, message_id)
+	testing.expect(t, probe.ready)
+	testing.expect_value(t, fixture.socket.phase, .Online)
+	testing.expect_value(t, fixture.socket.sequence, u64(0))
+	testing.expect_value(t, private_text_outbound_count(&fixture.store), 1)
+	stored, found := wa.state_store_get(&fixture.store, .Outbound_Message, message_id)
+	testing.expect(t, found)
+	plain: [4096]u8
+	written := test_fixtures.send_id_wire_plain(&probe.inner, plain[:])
+	testing.expect(t, found && string(stored) == written)
+	document, decode_error := wa.binary_node_decode(stored)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode_error.kind, .None)
+	testing.expect_value(t, document.root.tag, "message")
+	to, has_to := wa.node_attr(document.root, "to")
+	testing.expect(t, has_to && to == jid)
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, kind, "text")
+	_, has_category := wa.node_attr(document.root, "category")
+	testing.expect(t, !has_category)
+	enc := wa.node_child(document.root, "enc")
+	testing.expect(t, enc != nil)
+	if enc != nil {
+		enc_type, _ := wa.node_attr(enc^, "type")
+		testing.expect(t, enc_type == "pkmsg" || enc_type == "msg")
+	}
+
+	restored: wa.State_Store
+	defer wa.state_store_clear(&restored)
+
+	loaded := wa.state_store_load(&restored, fixture.path, fixture.store.identity)
+	testing.expect_value(t, loaded.kind, .None)
+	durable, durable_found := wa.state_store_get(&restored, .Outbound_Message, message_id)
+	testing.expect(t, durable_found && bytes.equal(durable, stored))
+}
+
+@(test)
+private_text_failed_session_leaves_the_store_unchanged :: proc(t: ^testing.T) {
+	fixture := private_text_fixture()
+	defer private_text_fixture_destroy(fixture)
+
+	jid := "222:1@s.whatsapp.net"
+	group_partial_session_install(&fixture.store, jid)
+	assert(wa.state_store_delete(&fixture.store, .Identity, jid).kind == .None)
+	session_before, present := wa.state_store_get(&fixture.store, .Session, jid)
+	testing.expect(t, present)
+	session_copy := bytes.clone(session_before)
+	defer delete(session_copy)
+
+	revision := fixture.store.revision
+	records := len(fixture.store.records)
+	id, error := wa.socket_send_private_text(&fixture.socket, jid, "hello", message_id = "private-text-miss")
+	testing.expect_value(t, error.kind, .Identity_Changed)
+	testing.expect_value(t, id, "")
+	delete(id)
+	testing.expect_value(t, fixture.socket.phase, .Online)
+	testing.expect_value(t, fixture.socket.sequence, u64(0))
+	testing.expect_value(t, fixture.store.revision, revision)
+	testing.expect_value(t, len(fixture.store.records), records)
+	testing.expect_value(t, private_text_outbound_count(&fixture.store), 0)
+	session_after, found := wa.state_store_get(&fixture.store, .Session, jid)
+	_, identity_found := wa.state_store_get(&fixture.store, .Identity, jid)
+	testing.expect(t, found && bytes.equal(session_after, session_copy))
+	testing.expect(t, !identity_found)
 }
