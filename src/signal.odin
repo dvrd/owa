@@ -1373,6 +1373,7 @@ signal_session_clear :: proc(session: ^Signal_Session) {
 
 // Builds a new initiator generation. Explicit trust is required even for the
 // first bundle; silently accepting a new identity is not a storage policy.
+// The socket decides first contact with Socket_Config.require_pinned_identity.
 signal_session_init_initiator :: proc(
 	session: ^Signal_Session,
 	identity_private: [32]u8,

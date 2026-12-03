@@ -1,9 +1,13 @@
 package whatsapp_test
 
 import "core:bytes"
+import "core:crypto"
+import "core:fmt"
 import "core:mem"
+import "core:os"
 import "core:strings"
 import "core:testing"
+import "core:time"
 import test_fixtures "../fixtures/client"
 import wa "shared:whatsapp"
 
@@ -347,5 +351,179 @@ send_id_high_level_document_conflicts_fail_before_upload :: proc(t: ^testing.T) 
 		testing.expect_value(t, fixture.socket.sequence, u64(0))
 		testing.expect_value(t, test_fixtures.send_id_http_calls, 0)
 		fixture.socket.phase = .Online
+	}
+}
+
+group_partial_session_install :: proc(store: ^wa.State_Store, address: string) {
+	local := inbound_alias_local(0, 100)
+	remote := inbound_alias_local(96, 200)
+	remote_public := wa.signal_curve_public(remote.identity_private)
+	bundle := wa.Signal_Prekey_Bundle {
+		registration_id      = remote.registration_id,
+		identity_public      = remote_public,
+		signed_prekey_id     = remote.signed_prekey_id,
+		signed_prekey_public = wa.signal_curve_public(remote.signed_prekey_private),
+		has_prekey           = true,
+		prekey_id            = remote.prekey_id,
+		prekey_public        = wa.signal_curve_public(remote.prekey_private),
+	}
+
+	signed: [33]u8
+	signed[0] = 5
+	copy(signed[1:], bundle.signed_prekey_public[:])
+	signature, sign_error := wa.signal_curve_sign(remote.identity_private, signed[:])
+	assert(sign_error == .None)
+	bundle.signed_prekey_signature = signature
+
+	session: wa.Signal_Session
+	defer wa.signal_session_clear(&session)
+
+	assert(
+		wa.signal_session_init_initiator(
+			&session,
+			local.identity_private,
+			local.registration_id,
+			bundle,
+			remote_public,
+		).kind ==
+		.None,
+	)
+
+	count, encoded := wa.signal_session_encode(nil, &session)
+	assert(encoded.kind == .Destination_Undersized)
+	data := make([]u8, count)
+	defer {
+		crypto.zero_explicit(raw_data(data), len(data))
+		delete(data)
+	}
+
+	_, encoded = wa.signal_session_encode(data, &session)
+	assert(encoded.kind == .None)
+	assert(wa.state_store_set(store, .Session, address, data).kind == .None)
+	assert(wa.state_store_set(store, .Identity, address, remote_public[:]).kind == .None)
+}
+
+@(test)
+group_send_device_two_failure_does_not_commit_device_one :: proc(t: ^testing.T) {
+	directory, directory_error := os.make_directory_temp("", "whatsapp-group-partial-*", context.allocator)
+	assert(directory_error == nil)
+	defer {
+		assert(os.remove_all(directory) == nil)
+		delete(directory)
+	}
+
+	path := fmt.aprintf("%s/state", directory)
+	defer delete(path)
+
+	store: wa.State_Store
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&store, identity).kind == .None)
+	defer wa.state_store_clear(&store)
+
+	device_one := "111:1@s.whatsapp.net"
+	device_two := "222:1@s.whatsapp.net"
+	group_partial_session_install(&store, device_one)
+	group_partial_session_install(&store, device_two)
+	assert(wa.state_store_delete(&store, .Identity, device_two).kind == .None)
+	assert(wa.state_store_set(&store, .Contact_Sync_State, "ready", []u8{1}).kind == .None)
+	session_before, session_present := wa.state_store_get(&store, .Session, device_one)
+	identity_before, identity_present := wa.state_store_get(&store, .Identity, device_one)
+	foreign_before, foreign_present := wa.state_store_get(&store, .Session, device_two)
+	assert(session_present && identity_present && foreign_present)
+	session_copy := bytes.clone(session_before)
+	defer delete(session_copy)
+
+	identity_copy := bytes.clone(identity_before)
+	defer delete(identity_copy)
+
+	foreign_copy := bytes.clone(foreign_before)
+	defer delete(foreign_copy)
+
+	revision := store.revision
+	records := len(store.records)
+	socket := wa.Socket {
+		phase = .Online,
+		store = &store,
+		config = {state_path = path, peer_record_retention = 24 * time.Hour},
+	}
+
+	devices := []string{device_one, device_two}
+	id, error := wa.socket_group_send_prepared(
+		&socket,
+		"123@g.us",
+		"pn",
+		"",
+		"partial-group-1",
+		"",
+		"100@s.whatsapp.net",
+		[]u8{1},
+		devices,
+	)
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, .Identity_Changed)
+	testing.expect(t, error.kind != .None)
+	testing.expect_value(t, id, "")
+	testing.expect_value(t, store.revision, revision)
+	testing.expect_value(t, len(store.records), records)
+	session_after, session_found := wa.state_store_get(&store, .Session, device_one)
+	testing.expect(t, session_found && bytes.equal(session_after, session_copy))
+	identity_after, identity_found := wa.state_store_get(&store, .Identity, device_one)
+	testing.expect(t, identity_found && bytes.equal(identity_after, identity_copy))
+	foreign_after, foreign_found := wa.state_store_get(&store, .Session, device_two)
+	_, foreign_identity := wa.state_store_get(&store, .Identity, device_two)
+	_, pending := wa.state_store_get(&store, .Outbound_Message, "partial-group-1")
+	testing.expect(t, foreign_found && bytes.equal(foreign_after, foreign_copy))
+	testing.expect(t, !foreign_identity && !pending)
+	ready, ready_found := wa.state_store_get(&store, .Contact_Sync_State, "ready")
+	testing.expect(t, ready_found && len(ready) == 1 && ready[0] == 1)
+}
+
+@(test)
+outgoing_identity_validate_gates_a_missing_pin_on_the_socket_setting :: proc(t: ^testing.T) {
+	store: wa.State_Store
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&store, identity).kind == .None)
+	defer wa.state_store_clear(&store)
+
+	address := "111:1@s.whatsapp.net"
+	bundle: wa.Signal_Prekey_Bundle
+	bundle.identity_public[0] = 9
+	open := wa.socket_outgoing_identity_validate(
+		&store,
+		address,
+		&bundle,
+		require_pinned_identity = false,
+	)
+	testing.expect_value(t, open.kind, .None)
+	_, stored := wa.state_store_get(&store, .Identity, address)
+	testing.expect(t, !stored)
+
+	closed := wa.socket_outgoing_identity_validate(
+		&store,
+		address,
+		&bundle,
+		require_pinned_identity = true,
+	)
+	testing.expect_value(t, closed.kind, .Identity_Changed)
+	_, stored = wa.state_store_get(&store, .Identity, address)
+	testing.expect(t, !stored)
+
+	other: [32]u8
+	other[0] = 3
+	assert(wa.state_store_set(&store, .Identity, address, other[:]).kind == .None)
+
+	for require_pin in ([]bool{false, true}) {
+		changed := wa.socket_outgoing_identity_validate(
+			&store,
+			address,
+			&bundle,
+			require_pinned_identity = require_pin,
+		)
+		testing.expect_value(t, changed.kind, .Identity_Changed)
+		kept, found := wa.state_store_get(&store, .Identity, address)
+		testing.expect(t, found && bytes.equal(kept, other[:]))
 	}
 }

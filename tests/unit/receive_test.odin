@@ -2189,3 +2189,132 @@ inbox_live_enqueue_still_fails_at_the_cap :: proc(t: ^testing.T) {
 	testing.expect_value(t, enqueue_error.kind, .Queue_Full)
 	testing.expect_value(t, f.socket.phase, .Failed)
 }
+
+// Same synthetic peers as inbound_alias_fixture, stopped on the first prekey
+// message so no session or identity pin exists yet.
+inbound_unpinned_prekey :: proc() -> (
+	f: ^test_fixtures.Negative_Ack_Fixture,
+	encrypted: []u8,
+	sender_public: [32]u8,
+) {
+	f = test_fixtures.negative_ack_fixture()
+	sender := inbound_alias_local(0, 100)
+	receiver := inbound_alias_local(96, 200)
+	sender_public = wa.signal_curve_public(sender.identity_private)
+	receiver_public := wa.signal_curve_public(receiver.identity_private)
+	bundle := wa.Signal_Prekey_Bundle {
+		registration_id      = receiver.registration_id,
+		identity_public      = receiver_public,
+		signed_prekey_id     = receiver.signed_prekey_id,
+		signed_prekey_public = wa.signal_curve_public(receiver.signed_prekey_private),
+		has_prekey           = true,
+		prekey_id            = receiver.prekey_id,
+		prekey_public        = wa.signal_curve_public(receiver.prekey_private),
+	}
+
+	signed: [33]u8
+	signed[0] = 5
+	copy(signed[1:], bundle.signed_prekey_public[:])
+	signature, sign_error := wa.signal_curve_sign(receiver.identity_private, signed[:])
+	assert(sign_error == .None)
+	bundle.signed_prekey_signature = signature
+	session: wa.Signal_Session
+	defer wa.signal_session_clear(&session)
+
+	assert(
+		wa.signal_session_init_initiator(
+			&session,
+			sender.identity_private,
+			sender.registration_id,
+			bundle,
+			receiver_public,
+		).kind ==
+		.None,
+	)
+
+	plain, wire: [4096]u8
+	length, message_error := wa.text_message_encode(
+		plain[:],
+		{kind = .Conversation, text = "synthetic unpinned prekey"},
+	)
+	assert(message_error == .None)
+	plain[length] = 1
+	kind, size, error := wa.signal_session_encrypt(&session, wire[:], plain[:length + 1], receiver_public)
+	assert(error.kind == .None && kind == .Prekey)
+	encrypted = make([]u8, size)
+	copy(encrypted, wire[:size])
+	f.auth.credentials.identity_private = receiver.identity_private
+	f.auth.credentials.registration_id = receiver.registration_id
+	f.auth.credentials.signed_prekey_private = receiver.signed_prekey_private
+	f.auth.credentials.signed_prekey_id = receiver.signed_prekey_id
+	f.auth.account.jid_size = copy(f.auth.account.jid[:], "222:1@s.whatsapp.net")
+	f.prekeys.initialized = true
+	f.prekeys.identity_public = receiver_public
+	f.prekeys.count = 1
+	f.prekeys.next_id = receiver.prekey_id + 1
+	f.prekeys.revision = 1
+	f.prekeys.durable_revision = 1
+	f.prekeys.keys[0] = {
+		id      = receiver.prekey_id,
+		private = receiver.prekey_private,
+		public  = bundle.prekey_public,
+		status  = .Published,
+	}
+
+	f.socket.config.prekey_path = fmt.aprintf("%s/prekeys", f.directory)
+
+	return
+}
+
+@(test)
+inbound_unpinned_prekey_stores_identity_only_when_first_contact_is_allowed :: proc(t: ^testing.T) {
+	f, encrypted, sender_public := inbound_unpinned_prekey()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	defer delete(encrypted)
+
+	defer delete(f.socket.config.prekey_path)
+
+	address := "111:1@s.whatsapp.net"
+	node := inbound_alias_node(encrypted, false, false)
+	defer inbound_alias_node_destroy(node)
+
+	node.content.([]wa.Binary_Node)[0].attrs[0].value = "pkmsg"
+	f.socket.config.require_pinned_identity = true
+	_, pinned_before := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, !pinned_before)
+	event, error := inbound_alias_process(f, node)
+	testing.expect_value(t, error.kind, .Identity_Changed)
+	testing.expect_value(t, event.kind, .None)
+	_, pinned_closed := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, !pinned_closed)
+	trusted: [32]u8
+	copy(trusted[:], sender_public[:])
+	session: wa.Signal_Session
+	defer wa.signal_session_clear(&session)
+
+	stage_error := wa.socket_pairwise_decryption_stage(
+		&f.socket,
+		address,
+		address,
+		&session,
+		&trusted,
+		false,
+		false,
+		0,
+	)
+	testing.expect_value(t, stage_error.kind, .Identity_Changed)
+	_, pinned_stage := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, !pinned_stage)
+	f.socket.config.require_pinned_identity = false
+	opened, open_error := inbound_alias_process(f, node)
+	testing.expect_value(t, open_error.kind, .None)
+	testing.expect_value(t, opened.kind, .Message)
+
+	if opened.message != nil {
+		wa.socket_message_destroy(opened.message)
+	}
+
+	stored, found := wa.state_store_get(&f.store, .Identity, address)
+	testing.expect(t, found && len(stored) == 32 && bytes.equal(stored, sender_public[:]))
+}
