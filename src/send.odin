@@ -1245,6 +1245,11 @@ socket_group_dispatch :: proc(
 	}
 
 	if commit_error := socket_store_commit(socket, staged.store); commit_error.kind != .None {
+		// Every failed group snapshot ends the connection. The candidate is discarded.
+		if socket.phase != .Failed {
+			return "", socket_fail(socket, commit_error)
+		}
+
 		return "", commit_error
 	}
 
