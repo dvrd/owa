@@ -403,8 +403,11 @@ Recent_Chat_History :: struct {
 	oldest, newest, target: ^Socket_Message,
 }
 
-// Request INITIAL_REVERSE_HISTORY even when the store has an older reference.
-// target_id identifies an incoming message unless target_from_me is set.
+// The opening request is always INITIAL_REVERSE_HISTORY, even when the store
+// has an older reference. Only a Query_Timeout with a newest cursor fetches
+// that one page, with the same count and timeout. The fallback page is the
+// newest stored cursor, not a search for target_id. target_id identifies an
+// incoming message unless target_from_me is set.
 socket_fetch_recent_chat_history :: proc(
 	socket: ^Socket,
 	chat_jid: string,
@@ -428,6 +431,18 @@ socket_fetch_recent_chat_history :: proc(
 	defer delete(id)
 
 	messages, err := socket_fetch_history_page(socket, chat_jid, {}, count, timeout, false)
+	if err.kind == .Query_Timeout {
+		cursor, cursor_err := latest_chat_history_cursor(socket.store, chat_jid)
+		if cursor_err.kind != .None {
+			return {}, cursor_err
+		}
+
+		// The opening wait ends on its deadline, so this one retry uses the same timeout.
+		if cursor.id != "" {
+			messages, err = socket_fetch_chat_history(socket, chat_jid, cursor, count, timeout)
+		}
+	}
+
 	if err.kind != .None {
 		return {}, err
 	}

@@ -484,3 +484,181 @@ history_deadline_reaches_every_transport_call_unchanged_and_allows_a_retry :: pr
 	testing.expect(t, time.diff(after, second) <= timeout && second != first)
 	testing.expect_value(t, peer.socket.history_deadline, time.Time{})
 }
+
+// Field presence is number != 0. A missing protobuf field still returns ok.
+history_request_opening :: proc(peer: ^Send_Peer) -> (initial: bool, anchor: string) {
+	control, a := wa.read_unique_protobuf_field(peer.last_plain[:peer.last_size], 12, 2)
+	op, b := wa.read_unique_protobuf_field(control.data, 16, 2)
+	request, c := wa.read_unique_protobuf_field(op.data, 4, 2)
+	mode, d := wa.read_unique_protobuf_field(request.data, 8, 0)
+	id, e := wa.read_unique_protobuf_field(request.data, 2, 2)
+	assert(a && b && c && d && e)
+	if id.number != 0 {
+		return false, string(id.data)
+	}
+
+	return mode.number != 0 && mode.value == 1, ""
+}
+
+history_reply_silent :: proc(peer: ^Send_Peer, _: string) {
+	initial, anchor := history_request_opening(peer)
+	if len(peer.raw) == 1 {
+		assert(initial && anchor == "")
+	} else {
+		assert(len(peer.raw) == 2 && !initial && anchor == "yesterday")
+	}
+
+	if peer.socket.websocket.poll == nil {
+		send_peer_use_pipe(peer)
+	}
+}
+
+history_reply_after_silent_opening :: proc(peer: ^Send_Peer, id: string) {
+	initial, anchor := history_request_opening(peer)
+	if len(peer.raw) == 1 {
+		assert(initial && anchor == "")
+		send_peer_use_pipe(peer)
+		return
+	}
+
+	assert(len(peer.raw) == 2 && !initial && anchor == "yesterday")
+	history_test_primary_reply(peer, id)
+	send_peer_announce(peer)
+}
+
+@(test)
+recent_history_retries_a_silent_opening_from_the_newest_cursor :: proc(t: ^testing.T) {
+	chat :: "222@s.whatsapp.net"
+	// Long enough for the outbound write when the runner is busy, then the wait expires.
+	budget := 2 * time.Second
+
+	{
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		peer.socket.config.query_timeout = time.Minute
+		peer.history_reply = history_reply_silent
+		page, err := wa.socket_fetch_recent_chat_history(&peer.socket, chat, timeout = budget)
+		defer {for m in page.messages {wa.socket_message_destroy(m)}
+
+		delete(page.messages)}
+
+		initial, anchor := history_request_opening(peer)
+		testing.expect_value(t, err.kind, .Query_Timeout)
+		testing.expect(
+			t,
+			page.messages == nil &&
+				initial &&
+				anchor == "" &&
+				len(peer.raw) == 1 &&
+				!peer.failed &&
+				peer.socket.phase == .Online &&
+				peer.socket.history_request == nil,
+		)
+	}
+
+	{
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		peer.socket.config.query_timeout = time.Minute
+		stale := wa.Socket_Message {
+			participant = chat,
+			id          = "yesterday",
+			timestamp   = 90,
+		}
+
+		assert(wa.store_chat_history_cursor(&peer.store, &stale).kind == .None)
+		peer.history_reply = history_reply_silent
+		page, err := wa.socket_fetch_recent_chat_history(&peer.socket, chat, timeout = budget)
+		defer {for m in page.messages {wa.socket_message_destroy(m)}
+
+		delete(page.messages)}
+
+		initial, anchor := history_request_opening(peer)
+		testing.expect_value(t, err.kind, .Query_Timeout)
+		testing.expect(
+			t,
+			page.messages == nil &&
+				!initial &&
+				anchor == "yesterday" &&
+				len(peer.raw) == 2 &&
+				!peer.failed &&
+				peer.socket.phase == .Online &&
+				peer.socket.history_request == nil,
+		)
+	}
+
+	{
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		peer.socket.config.query_timeout = time.Minute
+		stale := wa.Socket_Message {
+			participant = chat,
+			id          = "yesterday",
+			timestamp   = 90,
+		}
+
+		assert(wa.store_chat_history_cursor(&peer.store, &stale).kind == .None)
+		peer.history_reply = history_reply_after_silent_opening
+		page, err := wa.socket_fetch_recent_chat_history(&peer.socket, chat, timeout = budget)
+		defer {for m in page.messages {wa.socket_message_destroy(m)}
+
+		delete(page.messages)}
+
+		wire: [512]u8
+		n, encode_err := wa.chat_history_request_encode(
+			wire[:],
+			chat,
+			{id = "yesterday", timestamp = 90},
+			50,
+		)
+		assert(encode_err.kind == .None)
+		testing.expect_value(t, err.kind, .None)
+		testing.expect(
+			t,
+			len(page.messages) == 2 &&
+				page.messages[0].id == "voice" &&
+				len(peer.raw) == 2 &&
+				bytes.equal(wire[:n], peer.last_plain[:peer.last_size]) &&
+				!peer.failed &&
+				peer.socket.phase == .Online &&
+				peer.socket.history_request == nil,
+		)
+	}
+
+	{
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		peer.socket.config.query_timeout = time.Minute
+		stale := wa.Socket_Message {
+			participant = chat,
+			id          = "yesterday",
+			timestamp   = 90,
+		}
+
+		assert(wa.store_chat_history_cursor(&peer.store, &stale).kind == .None)
+		peer.history_reply = history_test_primary_reply
+		page, err := wa.socket_fetch_recent_chat_history(&peer.socket, chat, timeout = budget)
+		defer {for m in page.messages {wa.socket_message_destroy(m)}
+
+		delete(page.messages)}
+
+		wire: [512]u8
+		n, encode_err := wa.chat_history_request_encode(wire[:], chat, {}, 50)
+		assert(encode_err.kind == .None)
+		testing.expect_value(t, err.kind, .None)
+		testing.expect(
+			t,
+			len(page.messages) == 2 &&
+				page.messages[0].id == "voice" &&
+				len(peer.raw) == 1 &&
+				bytes.equal(wire[:n], peer.last_plain[:peer.last_size]) &&
+				!peer.failed &&
+				peer.socket.phase == .Online &&
+				peer.socket.history_request == nil,
+		)
+	}
+}

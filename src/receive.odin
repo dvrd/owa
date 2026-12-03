@@ -631,6 +631,38 @@ socket_message_payload_decrypt :: proc(
 	return var_payload, {}
 }
 
+@(private = "file")
+socket_control_collect_undo :: proc(
+	socket: ^Socket,
+	collected_history: bool,
+	lookup: ^Pending_Message_Lookup,
+	primary_lookup: bool,
+	lookup_done: bool,
+	lookup_message: ^Socket_Message,
+) {
+	if collected_history &&
+	   socket != nil &&
+	   socket.history_request != nil &&
+	   len(socket.history_request.notifications) > 0 {
+		request := socket.history_request
+		buf := pop(&request.notifications)
+		request.bytes -= len(buf)
+		crypto.zero_explicit(raw_data(buf), len(buf))
+		delete(buf)
+	}
+
+	if !primary_lookup || lookup == nil {
+		return
+	}
+
+	if lookup.message != lookup_message {
+		socket_message_destroy(lookup.message)
+		lookup.message = lookup_message
+	}
+
+	lookup.done = lookup_done
+}
+
 socket_message_control_commit :: proc(
 	socket: ^Socket,
 	candidate: ^State_Store,
@@ -668,10 +700,6 @@ socket_message_control_commit :: proc(
 			}
 		}
 
-		if e := socket_processed_set(candidate, name, history); e.kind != .None {
-			return true, {kind = .State_Failed, state = e}
-		}
-
 		// Authenticate the primary against the previously committed routing state.
 		lookup := socket.message_lookup
 		primary_lookup := false
@@ -680,27 +708,63 @@ socket_message_control_commit :: proc(
 			primary_lookup = pe.kind == .None && device == 0
 		}
 
-		if e := socket_store_commit(socket, candidate); e.kind != .None {
-			return true, e
-		}
-
+		lookup_done := false
+		lookup_message: ^Socket_Message
 		if primary_lookup {
+			lookup_done = lookup.done
+			lookup_message = lookup.message
 			if e := collect_private_message_response(lookup, socket.store, protocol); e.kind != .None {
 				return true, e
 			}
 		}
 
+		collected_history := false
 		if history && socket.history_request != nil {
 			_, device, pe := pairing_jid_decode(participant)
 			control_type, valid := read_unique_protobuf_field(protocol, 2, 0)
 			if valid && control_type.value == 5 && pe.kind == .None && device == 0 {
+				retained := len(socket.history_request.notifications)
 				if e := collect_chat_history_notification(
 					socket.history_request,
 					notification.data,
 				); e.kind != .None {
+					socket_control_collect_undo(
+						socket,
+						false,
+						lookup,
+						primary_lookup,
+						lookup_done,
+						lookup_message,
+					)
 					return true, e
 				}
+
+				collected_history = len(socket.history_request.notifications) == retained + 1
 			}
+		}
+
+		if e := socket_processed_set(candidate, name, history); e.kind != .None {
+			socket_control_collect_undo(
+				socket,
+				collected_history,
+				lookup,
+				primary_lookup,
+				lookup_done,
+				lookup_message,
+			)
+			return true, {kind = .State_Failed, state = e}
+		}
+
+		if e := socket_store_commit(socket, candidate); e.kind != .None {
+			socket_control_collect_undo(
+				socket,
+				collected_history,
+				lookup,
+				primary_lookup,
+				lookup_done,
+				lookup_message,
+			)
+			return true, e
 		}
 
 		if history && socket.config.sync_contacts {
