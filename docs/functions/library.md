@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-641 entries across 21 source files. Select a function to open its declaration.
+642 entries across 21 source files. Select a function to open its declaration.
 
 Owa runs a WebSocket handle on a Surf client behind its synchronous socket API. Surf resolves the hostname, verifies TLS, upgrades the connection and reassembles WebSocket messages. Owa owns the WhatsApp frame envelope, Noise handshake, certificate pin and transport encryption. One pending read can survive a poll timeout or an HTTP worker wakeup. History queries retain their original deadline across unrelated messages. If that deadline expires between pieces of a WhatsApp envelope, owa returns `Query_Timeout` and resumes the envelope on the next read. A peer disconnect during the same envelope still fails the session. The socket uses WhatsApp’s encrypted keepalive IQs.
 
@@ -58,7 +58,7 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [src/pairing.odin](#file-src-pairing-odin) | 64 |
 | [src/protobuf.odin](#file-src-protobuf-odin) | 47 |
 | [src/receive.odin](#file-src-receive-odin) | 65 |
-| [src/send.odin](#file-src-send-odin) | 39 |
+| [src/send.odin](#file-src-send-odin) | 40 |
 | [src/signal.odin](#file-src-signal-odin) | 75 |
 | [src/socket.odin](#file-src-socket-odin) | 32 |
 | [src/state_store.odin](#file-src-state-store-odin) | 21 |
@@ -677,6 +677,7 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_group_metadata`](../../src/send.odin#L161) | Query group metadata and persist the participant address mappings. |
 | [`socket_group_metadata_decode`](../../src/send.odin#L202) | Decode the response into a socket-owned group result. |
 | [`socket_send_text`](../../src/send.odin#L222) | Encode text and send it as an encrypted group message. |
+| [`socket_send_private_text`](../../src/send.odin#L328) | Encode a private text for one device and commit the session and ciphertext before writing. |
 | [`socket_send_group`](../../src/send.odin#L265) | Resolve group recipients and send or replay an encrypted outbound message. |
 | [`socket_group_device_select`](../../src/send.odin#L340) | Resolve device addresses and select recipients for the group send. |
 | [`socket_group_sender_prepare`](../../src/send.odin#L398) | Load or create the sending chain for this group and recipient set. |
