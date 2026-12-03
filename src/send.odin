@@ -1234,8 +1234,12 @@ socket_outgoing_session :: proc(
 	}
 
 	bundle := bundles[0].bundle
-	if identity_error := socket_outgoing_identity_validate(store, address, &bundle);
-	   identity_error.kind != .None {
+	if identity_error := socket_outgoing_identity_validate(
+		store,
+		address,
+		&bundle,
+		socket.config.require_pinned_identity,
+	); identity_error.kind != .None {
 		return identity_error
 	}
 
@@ -1261,11 +1265,14 @@ socket_outgoing_identity_validate :: proc(
 	store: ^State_Store,
 	address: string,
 	bundle: ^Signal_Prekey_Bundle,
+	require_pinned_identity: bool,
 ) -> Socket_Error {
 	if old, found := state_store_get(store, .Identity, address); found {
 		if len(old) != 32 || crypto.compare_constant_time(old, bundle.identity_public[:]) != 1 {
 			return {kind = .Identity_Changed}
 		}
+	} else if require_pinned_identity {
+		return {kind = .Identity_Changed}
 	}
 
 	return {}

@@ -1013,6 +1013,10 @@ socket_pairwise_prekey_open :: proc(
 		return 0, false, 0, {kind = .Identity_Changed}
 	}
 
+	if !pinned && socket.config.require_pinned_identity {
+		return 0, false, 0, {kind = .Identity_Changed}
+	}
+
 	if !pinned {
 		trusted^ = peek.identity_public
 	}
@@ -1109,6 +1113,10 @@ socket_pairwise_decryption_stage :: proc(
 	pinned, consumed: bool,
 	consumed_id: u32,
 ) -> Socket_Error {
+	if !pinned && socket.config.require_pinned_identity {
+		return {kind = .Identity_Changed}
+	}
+
 	if !pinned {
 		if e := state_store_set(socket.store, .Identity, address, trusted[:]); e.kind != .None {
 			return {kind = .State_Failed, state = e}

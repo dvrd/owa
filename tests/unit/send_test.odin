@@ -479,3 +479,51 @@ group_send_device_two_failure_does_not_commit_device_one :: proc(t: ^testing.T) 
 	ready, ready_found := wa.state_store_get(&store, .Contact_Sync_State, "ready")
 	testing.expect(t, ready_found && len(ready) == 1 && ready[0] == 1)
 }
+
+@(test)
+outgoing_identity_validate_gates_a_missing_pin_on_the_socket_setting :: proc(t: ^testing.T) {
+	store: wa.State_Store
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&store, identity).kind == .None)
+	defer wa.state_store_clear(&store)
+
+	address := "111:1@s.whatsapp.net"
+	bundle: wa.Signal_Prekey_Bundle
+	bundle.identity_public[0] = 9
+	open := wa.socket_outgoing_identity_validate(
+		&store,
+		address,
+		&bundle,
+		require_pinned_identity = false,
+	)
+	testing.expect_value(t, open.kind, .None)
+	_, stored := wa.state_store_get(&store, .Identity, address)
+	testing.expect(t, !stored)
+
+	closed := wa.socket_outgoing_identity_validate(
+		&store,
+		address,
+		&bundle,
+		require_pinned_identity = true,
+	)
+	testing.expect_value(t, closed.kind, .Identity_Changed)
+	_, stored = wa.state_store_get(&store, .Identity, address)
+	testing.expect(t, !stored)
+
+	other: [32]u8
+	other[0] = 3
+	assert(wa.state_store_set(&store, .Identity, address, other[:]).kind == .None)
+
+	for require_pin in ([]bool{false, true}) {
+		changed := wa.socket_outgoing_identity_validate(
+			&store,
+			address,
+			&bundle,
+			require_pinned_identity = require_pin,
+		)
+		testing.expect_value(t, changed.kind, .Identity_Changed)
+		kept, found := wa.state_store_get(&store, .Identity, address)
+		testing.expect(t, found && bytes.equal(kept, other[:]))
+	}
+}

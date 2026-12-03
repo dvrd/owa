@@ -94,6 +94,10 @@ Socket_Config :: struct {
 	// gone unused for this long. Zero keeps them forever. Identity pins are
 	// always kept. The period must be at least the seven-day replay window.
 	peer_record_retention:              time.Duration,
+	// Zero is the historical trust-on-first-use behavior.
+	// When false, the first unseen peer identity is stored and trusted.
+	// When true, a missing pin returns Identity_Changed and writes nothing.
+	require_pinned_identity:            bool,
 }
 
 Socket_Event_Kind :: enum {
