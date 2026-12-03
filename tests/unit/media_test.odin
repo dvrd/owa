@@ -4,6 +4,7 @@ import wire_frames "../fixtures/message_transport"
 import "core:bytes"
 import "core:encoding/hex"
 import "core:mem"
+import "core:strings"
 import "core:sync"
 import "core:testing"
 import "core:time"
@@ -73,7 +74,7 @@ media_upload_later_dial_failure_preserves_earlier_unknown_effect :: proc(t: ^tes
 	testing.expect_value(t, encryption.kind, .None)
 	defer wa.media_metadata_clear(&metadata)
 
-	hosts := []wa.Media_Host{{hostname = "first.invalid"}, {hostname = "second.invalid"}}
+	hosts := []wa.Media_Host{{hostname = "first.whatsapp.net"}, {hostname = "second.whatsapp.net"}}
 
 	_, error := wa.media_upload(
 		storage[:n],
@@ -105,7 +106,7 @@ media_upload_does_not_restart_budget_on_host_fallback :: proc(t: ^testing.T) {
 	testing.expect_value(t, encryption.kind, .None)
 	defer wa.media_metadata_clear(&metadata)
 
-	hosts := []wa.Media_Host{{hostname = "first.invalid"}, {hostname = "second.invalid"}}
+	hosts := []wa.Media_Host{{hostname = "first.whatsapp.net"}, {hostname = "second.whatsapp.net"}}
 
 	_, error := wa.media_upload(
 		storage[:n],
@@ -138,7 +139,7 @@ media_upload_fallback_receives_only_remaining_budget :: proc(t: ^testing.T) {
 	testing.expect_value(t, encryption.kind, .None)
 	defer wa.media_metadata_clear(&metadata)
 
-	hosts := []wa.Media_Host{{hostname = "first.invalid"}, {hostname = "second.invalid"}}
+	hosts := []wa.Media_Host{{hostname = "first.whatsapp.net"}, {hostname = "second.whatsapp.net"}}
 
 	result, error := wa.media_upload(
 		storage[:n],
@@ -922,5 +923,98 @@ owned_media_decrypt_matches_the_copying_path_without_a_second_file_buffer :: pro
 		}
 
 		testing.expect(t, clear)
+	}
+}
+
+@(test)
+media_connection_requires_the_server_jid :: proc(t: ^testing.T) {
+	request_id := "media-conn-1"
+	children := []wa.Binary_Node{{tag = "media_conn"}}
+
+	missing := wa.Binary_Node {
+		tag = "iq",
+		attrs = []wa.Binary_Node_Attribute{{"id", request_id}, {"type", "result"}},
+		content = children,
+	}
+
+	_, missing_error := wa.media_connection_node_decode(missing, request_id)
+	testing.expect_value(t, missing_error.kind, .Unexpected_Response)
+
+	outsider := wa.Binary_Node {
+		tag = "iq",
+		attrs = []wa.Binary_Node_Attribute {
+			{"id", request_id},
+			{"type", "result"},
+			{"from", "evil.example"},
+		},
+		content = children,
+	}
+
+	_, outsider_error := wa.media_connection_node_decode(outsider, request_id)
+	testing.expect_value(t, outsider_error.kind, .Unexpected_Response)
+
+	server := wa.Binary_Node {
+		tag = "iq",
+		attrs = []wa.Binary_Node_Attribute {
+			{"id", request_id},
+			{"type", "result"},
+			{"from", "s.whatsapp.net"},
+		},
+		content = children,
+	}
+
+	target, server_error := wa.media_connection_node_decode(server, request_id)
+	testing.expect_value(t, server_error.kind, .None)
+	testing.expect(t, target != nil && target.tag == "media_conn")
+}
+
+@(test)
+media_upload_url_rejects_hosts_outside_whatsapp_net :: proc(t: ^testing.T) {
+	rejected := []string {
+		"evil.example",
+		"notwhatsapp.net",
+		"whatsapp.net",
+		".whatsapp.net",
+		"whatsapp.net.evil.example",
+	}
+
+	allowed := []string {
+		"first.whatsapp.net",
+		"a.b.whatsapp.net",
+		"mmg.whatsapp.net",
+		"mmg-fallback.whatsapp.net",
+	}
+
+	dst: [wa.MAX_MEDIA_URL_SIZE]u8
+
+	for host in rejected {
+		url, err := wa.media_upload_url(dst[:], host, "token", .Image, {})
+		nodes := []wa.Binary_Node {
+			{tag = "host", attrs = []wa.Binary_Node_Attribute{{"hostname", host}}},
+		}
+
+		count, host_error := wa.media_connection_hosts_validate(nodes)
+		testing.expect_value(t, err.kind, .Invalid_Connection)
+		testing.expect_value(t, url, "")
+		testing.expect_value(t, host_error.kind, .Invalid_Connection)
+		testing.expect_value(t, count, 0)
+	}
+
+	for host in allowed {
+		url, err := wa.media_upload_url(dst[:], host, "token", .Image, {})
+		prefix_buf: [80]u8
+		at := copy(prefix_buf[:], "https://")
+		at += copy(prefix_buf[at:], host)
+		at += copy(prefix_buf[at:], "/")
+		nodes := []wa.Binary_Node {
+			{tag = "host", attrs = []wa.Binary_Node_Attribute{{"hostname", host}}},
+		}
+
+		count, host_error := wa.media_connection_hosts_validate(nodes)
+		testing.expect_value(t, err.kind, .None)
+		testing.expect(t, strings.has_prefix(url, string(prefix_buf[:at])))
+		testing.expect(t, strings.contains(url, "?auth="))
+		testing.expect_value(t, host_error.kind, .None)
+		testing.expect_value(t, count, 1)
 	}
 }

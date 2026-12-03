@@ -1674,7 +1674,8 @@ media_connection_node_decode :: proc(
 
 	if node.tag != "iq" ||
 	   id != request_id ||
-	   present && (from != "s.whatsapp.net" && from != "@s.whatsapp.net") {
+	   !present ||
+	   (from != "s.whatsapp.net" && from != "@s.whatsapp.net") {
 		return nil, {kind = .Unexpected_Response}
 	}
 
@@ -1719,7 +1720,7 @@ media_connection_hosts_validate :: proc(hosts: []Binary_Node) -> (int, Media_Err
 		hostname, _ := node_attr(host, "hostname")
 		_, valid_limit := read_media_host_upload_limit(host)
 
-		if !media_hostname_valid(hostname) || !valid_limit || count >= MAX_MEDIA_HOSTS {
+		if !media_upload_host_allowed(hostname) || !valid_limit || count >= MAX_MEDIA_HOSTS {
 			return 0, {kind = .Invalid_Connection}
 		}
 
@@ -1755,7 +1756,7 @@ media_upload_url :: proc(
 	string,
 	Media_Error,
 ) {
-	if !media_hostname_valid(hostname) ||
+	if !media_upload_host_allowed(hostname) ||
 	   len(auth) == 0 ||
 	   len(auth) > 4096 ||
 	   !utf8.valid_string(auth) {
@@ -2276,6 +2277,17 @@ media_hostname_valid :: proc(host: string) -> bool {
 	}
 
 	return label > 0 && label <= 63
+}
+
+// Auth travels in the upload query string, so the host must sit under whatsapp.net.
+media_upload_host_allowed :: proc(host: string) -> bool {
+	if !media_hostname_valid(host) {
+		return false
+	}
+
+	suffix := ".whatsapp.net"
+
+	return len(host) > len(suffix) && strings.has_suffix(host, suffix)
 }
 
 Media_Retry_Result :: enum {
