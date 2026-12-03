@@ -1,6 +1,11 @@
 name: Locked Odin tests
+# The deploy key is available only to workflows that run from develop, main,
+# or a manual dispatch. A workflow file on an unmerged branch is
+# attacker-controlled, so this file does not run for pull requests.
+# Branch protection on develop and main is unverified.
+
 on:
-  pull_request:
+  push:
     branches: [develop, main]
   workflow_dispatch:
 
@@ -13,11 +18,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - name: Check source access
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo "Private dependencies require an owner-reviewed branch in this repository."
-          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           path: owa
