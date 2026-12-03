@@ -209,6 +209,36 @@ socket_process_message :: proc(
 		return {}, {kind = .Unsupported_Message_Encryption}
 	}
 
+	// The live key names a duplicate that alias migration does not have to move.
+	// Allocation failure is not a duplicate. A key that cannot be built yet is
+	// left to the candidate, which still checks markers a new mapping renames.
+	live_name, live_error := socket_inbox_key_store(socket.store, group, participant, id)
+
+	if live_error.kind == .Allocation_Failed {
+		return {}, live_error
+	}
+
+	if live_error.kind == .None {
+		if live_marker, live_known := state_store_get(socket.store, .Processed_Message, live_name);
+		   live_known {
+			if history_receipt != nil {
+				history_receipt^ = processed_history_receipt(live_marker)
+			}
+
+			delete(live_name)
+
+			return {}, {}
+		}
+
+		if _, live_inbox := state_store_get(socket.store, .Inbox_Message, live_name); live_inbox {
+			delete(live_name)
+
+			return {}, {}
+		}
+
+		delete(live_name)
+	}
+
 	candidate: State_Store
 	if e := socket_store_clone(&candidate, socket.store); e.kind != .None {
 		return {}, e
@@ -3413,9 +3443,15 @@ socket_message_alias_stage :: proc(
 		delete(lid)
 	}
 
-	if error := socket_lid_mapping_stage(next, pn, lid); error.kind != .None {
+	changed := false
+
+	if error := socket_lid_mapping_stage(next, pn, lid, &changed); error.kind != .None {
 		return error
 	}
 
-	return socket_lid_migrate(next, original)
+	if changed {
+		return socket_lid_migrate(next, original)
+	}
+
+	return {}
 }

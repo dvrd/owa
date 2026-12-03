@@ -5,6 +5,7 @@ import "core:bytes"
 import "core:crypto"
 import "core:encoding/endian"
 import "core:fmt"
+import "core:mem"
 import "core:strings"
 import "core:testing"
 import "core:time"
@@ -1837,4 +1838,186 @@ owned_plaintext_allocation_failure_refuses_the_message :: proc(t: ^testing.T) {
 			testing.expect(t, payload != nil || err.kind != .None)
 		}
 	}
+}
+
+Duplicate_Allocation_Counter :: struct {
+	backing:         mem.Allocator,
+	calls, largest:  int,
+}
+
+duplicate_allocation_allocator :: proc(counter: ^Duplicate_Allocation_Counter) -> mem.Allocator {
+	return {procedure = duplicate_allocate, data = counter}
+}
+
+duplicate_allocate :: proc(
+	data: rawptr,
+	mode: mem.Allocator_Mode,
+	size, alignment: int,
+	old: rawptr,
+	old_size: int,
+	loc := #caller_location,
+) -> (
+	[]u8,
+	mem.Allocator_Error,
+) {
+	counter := cast(^Duplicate_Allocation_Counter)data
+	growing :: bit_set[mem.Allocator_Mode]{.Alloc, .Alloc_Non_Zeroed, .Resize, .Resize_Non_Zeroed}
+
+	if size > 0 && mode in growing {
+		counter.calls += 1
+
+		if size > counter.largest {
+			counter.largest = size
+		}
+	}
+
+	return counter.backing.procedure(counter.backing.data, mode, size, alignment, old, old_size, loc)
+}
+
+duplicate_message_node :: proc(id: string, attrs: ^[2]wa.Binary_Node_Attribute) -> wa.Binary_Node {
+	attrs^ = {
+		{"id", id},
+		{"from", "111:1@s.whatsapp.net"},
+	}
+
+	return {tag = "message", attrs = attrs[:]}
+}
+
+// Neighbor inbound-alias fixtures use this processed key for 111:1.
+DUPLICATE_PROCESSED_KEY :: "|111:1@s.whatsapp.net|owa427-inbound"
+DUPLICATE_INBOX_KEY :: "|111:1@s.whatsapp.net|owa427-inbox"
+
+@(test)
+duplicate_processed_marker_returns_before_the_store_is_cloned :: proc(t: ^testing.T) {
+	counter := Duplicate_Allocation_Counter {
+		backing = context.allocator,
+	}
+
+	context.allocator = duplicate_allocation_allocator(&counter)
+
+	defer context.allocator = counter.backing
+
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	// Enough sessions that a clone reserves a buffer bigger than the inbox key.
+	for index in 0 ..< 64 {
+		name := fmt.aprintf("session-%02d", index)
+		payload := [1]u8{u8(index)}
+		assert(wa.state_store_set(&f.store, .Session, name, payload[:]).kind == .None)
+		delete(name)
+	}
+
+	history_marker := [9]u8{8 = 1}
+	owned := [1]u8{1}
+	assert(
+		wa.state_store_set(&f.store, .Processed_Message, DUPLICATE_PROCESSED_KEY, history_marker[:]).kind ==
+		.None,
+	)
+	assert(wa.state_store_set(&f.store, .Inbox_Message, DUPLICATE_INBOX_KEY, owned[:]).kind == .None)
+	revision := f.store.revision
+	records := len(f.store.records)
+	store_buffer := records * size_of(wa.State_Record)
+	duplicate_attrs, fresh_attrs, inbox_attrs: [2]wa.Binary_Node_Attribute
+	duplicate_node := duplicate_message_node("owa427-inbound", &duplicate_attrs)
+	fresh_node := duplicate_message_node("owa427-fresh", &fresh_attrs)
+	inbox_node := duplicate_message_node("owa427-inbox", &inbox_attrs)
+	counter.calls = 0
+	counter.largest = 0
+	key, key_error := wa.socket_inbox_key_store(&f.store, "", "111:1@s.whatsapp.net", "owa427-inbound")
+	key_calls := counter.calls
+	defer delete(key)
+
+	testing.expect_value(t, key_error.kind, .None)
+	testing.expect_value(t, key, DUPLICATE_PROCESSED_KEY)
+	testing.expect(t, key_calls > 0)
+	counter.calls = 0
+	counter.largest = 0
+	fresh, fresh_error := wa.socket_process_message(&f.socket, fresh_node, nil)
+	fresh_calls := counter.calls
+	fresh_largest := counter.largest
+	testing.expect_value(t, fresh.kind, .None)
+	testing.expect_value(t, fresh_error.kind, .Protocol_Error)
+	testing.expect_value(t, f.store.revision, revision)
+	testing.expect_value(t, len(f.store.records), records)
+	counter.calls = 0
+	counter.largest = 0
+	history := false
+	event, error := wa.socket_process_message(&f.socket, duplicate_node, &history)
+	duplicate_calls := counter.calls
+	duplicate_largest := counter.largest
+	testing.expect_value(t, error.kind, .None)
+	testing.expect_value(t, event.kind, .None)
+	testing.expect(t, history)
+	testing.expect(t, duplicate_calls < fresh_calls)
+	// Measured on a correct run: 4 allocations, the same as the read-only key
+	// for this phone address. The marker read adds none. That is fewer than 5.
+	// Fail when the count exceeds that key cost plus two.
+	testing.expect(t, duplicate_calls <= key_calls + 2)
+	testing.expect(t, duplicate_largest < store_buffer)
+	testing.expect(t, fresh_largest >= store_buffer)
+	_, second_owner := wa.state_store_get(&f.store, .Inbox_Message, DUPLICATE_PROCESSED_KEY)
+	testing.expect(t, !second_owner)
+	testing.expect_value(t, f.store.revision, revision)
+	testing.expect_value(t, len(f.store.records), records)
+	counter.calls = 0
+	counter.largest = 0
+	history = true
+	inbox_event, inbox_error := wa.socket_process_message(&f.socket, inbox_node, &history)
+	inbox_calls := counter.calls
+	testing.expect_value(t, inbox_error.kind, .None)
+	testing.expect_value(t, inbox_event.kind, .None)
+	testing.expect(t, history)
+	testing.expect(t, inbox_calls <= key_calls + 2)
+	_, inbox := wa.state_store_get(&f.store, .Inbox_Message, DUPLICATE_INBOX_KEY)
+	testing.expect(t, inbox)
+	testing.expect_value(t, len(f.store.records), records)
+	testing.expect_value(t, f.store.revision, revision)
+}
+
+alias_stage_case :: proc(t: ^testing.T, stored: bool) {
+	fixture := identity_api_fixture()
+	defer identity_api_fixture_destroy(fixture)
+
+	payload := [3]u8{9, 8, 7}
+	assert(wa.state_store_set(&fixture.store, .Session, "999:1@lid", payload[:]).kind == .None)
+
+	if stored {
+		assert(wa.socket_lid_mapping_stage(&fixture.store, "111@s.whatsapp.net", "999@lid").kind == .None)
+	}
+
+	candidate: wa.State_Store
+	defer wa.state_store_clear(&candidate)
+
+	assert(wa.socket_store_clone(&candidate, &fixture.store).kind == .None)
+	before := len(candidate.records)
+	cipher := [1]u8{1}
+	node := inbound_alias_node(cipher[:], true, false)
+	defer inbound_alias_node_destroy(node)
+
+	error := wa.socket_message_alias_stage(&candidate, &fixture.store, node, "999:1@lid")
+	testing.expect_value(t, error.kind, .None)
+	old_session, old_found := wa.state_store_get(&candidate, .Session, "999:1@lid")
+	new_session, new_found := wa.state_store_get(&candidate, .Session, "111:1@s.whatsapp.net")
+
+	if stored {
+		testing.expect_value(t, len(candidate.records), before)
+		testing.expect(t, old_found && bytes.equal(old_session, payload[:]))
+		testing.expect(t, !new_found)
+
+		return
+	}
+
+	testing.expect(t, !old_found)
+	testing.expect(t, new_found && bytes.equal(new_session, payload[:]))
+}
+
+@(test)
+unchanged_sender_alias_does_not_migrate_sessions :: proc(t: ^testing.T) {
+	alias_stage_case(t, true)
+}
+
+@(test)
+new_sender_alias_renames_the_prepared_session :: proc(t: ^testing.T) {
+	alias_stage_case(t, false)
 }

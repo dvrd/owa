@@ -1143,7 +1143,12 @@ socket_signal_address_store :: proc(store: ^State_Store, jid: string) -> (string
 	return address, {}
 }
 
-socket_lid_mapping_stage :: proc(store: ^State_Store, pn, lid: string) -> Socket_Error {
+// changed reports an inserted mapping. Callers that omit it keep walking records.
+socket_lid_mapping_stage :: proc(
+	store: ^State_Store,
+	pn, lid: string,
+	changed: ^bool = nil,
+) -> Socket_Error {
 	pn_user, pn_device, pe := pairing_jid_decode(pn)
 	lid_user, lid_device, le := pairing_jid_decode(lid)
 	if pe.kind != .None ||
@@ -1176,11 +1181,15 @@ socket_lid_mapping_stage :: proc(store: ^State_Store, pn, lid: string) -> Socket
 		return {kind = .Identity_Changed}
 	}
 
+	inserted := false
+
 	if !have_pn {
 		if e := state_store_set(store, .LID_Mapping, pn_key, transmute([]u8)bare_lid);
 		   e.kind != .None {
 			return {kind = .State_Failed, state = e}
 		}
+
+		inserted = true
 	}
 
 	if !have_lid {
@@ -1188,6 +1197,12 @@ socket_lid_mapping_stage :: proc(store: ^State_Store, pn, lid: string) -> Socket
 		   e.kind != .None {
 			return {kind = .State_Failed, state = e}
 		}
+
+		inserted = true
+	}
+
+	if changed != nil {
+		changed^ = inserted
 	}
 
 	return {}
