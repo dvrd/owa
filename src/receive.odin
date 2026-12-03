@@ -471,7 +471,10 @@ socket_message_child_decrypt :: proc(
 		return {kind = .Protocol_Error}
 	}
 
-	plaintext := make([]u8, len(cipher))
+	plaintext, allocation := make([]u8, len(cipher))
+	if allocation != nil {
+		return {kind = .Allocation_Failed, allocation = allocation}
+	}
 	defer {
 		crypto.zero_explicit(raw_data(plaintext), len(plaintext)); delete(plaintext)
 	}
@@ -519,8 +522,13 @@ socket_message_child_decrypt :: proc(
 		return {kind = .Protocol_Error}
 	}
 
-	var_payload^ = make([]u8, len(unpadded))
-	copy(var_payload^, unpadded)
+	owned, owned_allocation := make([]u8, len(unpadded))
+	if owned_allocation != nil {
+		return {kind = .Allocation_Failed, allocation = owned_allocation}
+	}
+
+	copy(owned, unpadded)
+	var_payload^ = owned
 	return {}
 }
 
