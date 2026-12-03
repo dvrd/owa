@@ -19,3 +19,7 @@ process(data)
 ```
 
 Leave a blank line after every complete `defer` statement, including between consecutive defers and before a closing brace. For a deferred block, place the blank line after its closing brace.
+
+# Checks
+
+Run the locked suite with `task check`. `task check:local` uses the local compiler and local shared packages. The commands and test paths are in [Running checks](docs/functions/README.md#running-checks).

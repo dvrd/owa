@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-641 entries across 21 source files. Select a function to open its declaration.
+643 entries across 21 source files. Select a function to open its declaration.
 
 Owa runs a WebSocket handle on a Surf client behind its synchronous socket API. Surf resolves the hostname, verifies TLS, upgrades the connection and reassembles WebSocket messages. Owa owns the WhatsApp frame envelope, Noise handshake, certificate pin and transport encryption. One pending read can survive a poll timeout or an HTTP worker wakeup. History queries retain their original deadline across unrelated messages. If that deadline expires between pieces of a WhatsApp envelope, owa returns `Query_Timeout` and resumes the envelope on the next read. A peer disconnect during the same envelope still fails the session. The socket uses WhatsApp’s encrypted keepalive IQs.
 
@@ -45,7 +45,7 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [src/ascii.odin](#file-src-ascii-odin) | 5 |
 | [src/auth.odin](#file-src-auth-odin) | 41 |
 | [src/binary_node.odin](#file-src-binary-node-odin) | 35 |
-| [src/chat_history.odin](#file-src-chat-history-odin) | 9 |
+| [src/chat_history.odin](#file-src-chat-history-odin) | 11 |
 | [src/binary_framing.odin](#file-src-binary-framing-odin) | 17 |
 | [src/message_connection.odin](#file-src-message-connection-odin) | 2 |
 | [src/noise_certificate.odin](#file-src-noise-certificate-odin) | 5 |
@@ -212,14 +212,16 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | Function | Behavior |
 |---|---|
 | [`decode_chat_history_cursor`](../../src/chat_history.odin#L26) | Read the direction, original timestamp and message ID from a stored chat cursor. |
-| [`store_chat_history_cursor`](../../src/chat_history.odin#L39) | Keep the latest timestamped private message reference for the chat. |
-| [`latest_chat_history_cursor`](../../src/chat_history.odin#L71) | Find the newest usable message reference across the chat’s phone number, LID and legacy sent records. |
-| [`chat_history_request_encode`](../../src/chat_history.odin#L123) | Encode the requested private chat, page size and optional message boundary for the primary phone. |
-| [`collect_chat_history_notification`](../../src/chat_history.odin#L177) | Collect bounded on-demand notifications matching the active request ID. |
-| [`chat_history_alternate_jid`](../../src/chat_history.odin#L206) | Resolve the alternate private chat address using the linked account’s mappings or saved contact. |
-| [`decode_chat_history_message`](../../src/chat_history.odin#L220) | Read a historical message key and body and preserve its original direction and timestamp. |
-| [`decode_chat_history_chunk`](../../src/chat_history.odin#L263) | Validate the selected conversation and collect distinct messages within the page limits. |
-| [`socket_fetch_chat_history`](../../src/chat_history.odin#L336) | Request a private conversation page from the primary phone and return owned messages. |
+| [`store_chat_history_cursor`](../../src/chat_history.odin#L41) | Keep the latest timestamped private message reference for the chat. |
+| [`latest_chat_history_cursor`](../../src/chat_history.odin#L80) | Find the newest usable message reference across the chat’s phone number, LID and legacy sent records. |
+| [`chat_history_request_encode`](../../src/chat_history.odin#L140) | Encode the requested private chat, page size and optional message boundary for the primary phone. |
+| [`collect_chat_history_notification`](../../src/chat_history.odin#L201) | Collect bounded on-demand notifications matching the active request ID. |
+| [`chat_history_alternate_jid`](../../src/chat_history.odin#L235) | Resolve the alternate private chat address using the linked account’s mappings or saved contact. |
+| [`decode_chat_history_message`](../../src/chat_history.odin#L253) | Read a historical message key and body and preserve its original direction and timestamp. |
+| [`decode_chat_history_chunk`](../../src/chat_history.odin#L299) | Validate the selected conversation and collect distinct messages within the page limits. |
+| [`socket_fetch_chat_history`](../../src/chat_history.odin#L387) | Request a private conversation page from the primary phone and return owned messages. |
+| [`socket_fetch_recent_chat_history`](../../src/chat_history.odin#L408) | Request INITIAL_REVERSE_HISTORY even when the store has an older reference. |
+| [`socket_fetch_private_message_by_id`](../../src/chat_history.odin#L605) | Ask our own primary for an incoming private message by its original key. |
 
 <a id="file-src-binary-framing-odin"></a>
 
