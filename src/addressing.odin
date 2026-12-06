@@ -1431,3 +1431,99 @@ socket_lid_record_name :: proc(
 
 	return fmt.aprintf("%s%s%s", prefix, resolved, suffix), {}
 }
+
+MAX_BARE_JID_SIZE :: 128
+
+// Writes the user JID without its agent and device suffixes into dst, as
+// "user_agent:device@server" becomes "user@server".
+jid_bare :: proc(dst: []u8, jid: string) -> (string, bool) {
+	at := strings.index_byte(jid, '@')
+	if at <= 0 || len(jid) > MAX_BARE_JID_SIZE {
+		return "", false
+	}
+
+	local := jid[:at]
+	if colon := strings.index_byte(local, ':'); colon >= 0 {
+		local = local[:colon]
+	}
+
+	if agent := strings.index_byte(local, '_'); agent >= 0 {
+		local = local[:agent]
+	}
+
+	if local == "" || len(local) + len(jid) - at > len(dst) {
+		return "", false
+	}
+
+	n := copy(dst, local)
+	n += copy(dst[n:], jid[at:])
+
+	return cast(string)dst[:n], true
+}
+
+// The other identity recorded for a bare user JID: the LID of a phone
+// number, or the phone number of a LID.
+jid_alias_store :: proc(store: ^State_Store, dst: []u8, bare: string) -> (string, bool) {
+	if store == nil {
+		return "", false
+	}
+
+	prefix := "lid:" if strings.has_suffix(bare, "@lid") else "pn:"
+	key: [MAX_BARE_JID_SIZE + 8]u8
+	if len(prefix) + len(bare) > len(key) {
+		return "", false
+	}
+
+	n := copy(key[:], prefix)
+	n += copy(key[n:], bare)
+
+	target, found := state_store_get(store, .LID_Mapping, cast(string)key[:n])
+	if !found || len(target) > len(dst) {
+		return "", false
+	}
+
+	return cast(string)dst[:copy(dst, target)], true
+}
+
+// Reports whether two JIDs name the same person: any device of the same
+// user, under either their phone number or their recorded LID.
+socket_same_user :: proc(socket: ^Socket, a, b: string) -> bool {
+	if socket == nil {
+		return false
+	}
+
+	left_buffer, right_buffer, alias_buffer: [MAX_BARE_JID_SIZE]u8
+	left, left_ok := jid_bare(left_buffer[:], a)
+	right, right_ok := jid_bare(right_buffer[:], b)
+	if !left_ok || !right_ok {
+		return false
+	}
+
+	left = jid_legacy_domain_normalize(left_buffer[:], left)
+	right = jid_legacy_domain_normalize(right_buffer[:], right)
+	if left == right {
+		return true
+	}
+
+	alias, have := jid_alias_store(socket.store, alias_buffer[:], left)
+
+	return have && alias == right
+}
+
+// Rewrites a bare c.us JID to s.whatsapp.net in buffer when it fits. bare
+// may already sit at the start of buffer.
+jid_legacy_domain_normalize :: proc(buffer: []u8, bare: string) -> string {
+	if !strings.has_suffix(bare, "@c.us") {
+		return bare
+	}
+
+	user := bare[:len(bare) - len("@c.us")]
+	if len(user) + len("@s.whatsapp.net") > len(buffer) {
+		return bare
+	}
+
+	n := copy(buffer, user)
+	n += copy(buffer[n:], "@s.whatsapp.net")
+
+	return cast(string)buffer[:n]
+}

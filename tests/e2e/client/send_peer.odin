@@ -42,6 +42,7 @@ Send_Peer :: struct {
 	directory, path:                               string,
 	durable, failed, fail_message:                 bool,
 	metadata_queries, device_queries, key_queries: int,
+	private_devices:                               int,
 	upload_requests, upload_status:                int,
 	pipe:                                          [2]posix.FD,
 	pipe_pending:                                  bool,
@@ -397,6 +398,11 @@ send_peer_message :: proc(peer: ^Send_Peer, node: wa.Binary_Node, raw: []u8) {
 		return
 	}
 
+	if to, _ := wa.node_attr(node, "to"); to != "123@g.us" {
+		send_peer_private_message(peer, node, raw, &loaded, stored, found)
+		return
+	}
+
 	_, group_found := wa.state_store_get(&loaded, .Sender_Key, "123@g.us|111:1@s.whatsapp.net")
 	_, content_found := wa.state_store_get(&loaded, .Outbound_Content, id)
 	peer.durable = found && group_found && content_found && bytes.equal(stored, raw) && loaded.revision == loaded.durable_revision
@@ -702,4 +708,90 @@ send_peer_announce :: proc(peer: ^Send_Peer) {
 send_peer_pipe_poll :: proc(data: rawptr, timeout: time.Duration, wakeup: ^os.File) -> (bool, surf.WebSocket_Error) {
 	peer := cast(^Send_Peer)data
 	return wa.message_poll_fd(peer.pipe[0], timeout, wakeup)
+}
+
+// Decrypts a private message the way each of 222's devices would: a fan-out
+// carries one pairwise envelope per device in <participants>, and a resend
+// to one device carries a single <enc>.
+send_peer_private_message :: proc(
+	peer: ^Send_Peer,
+	node: wa.Binary_Node,
+	raw: []u8,
+	loaded: ^wa.State_Store,
+	stored: []u8,
+	found: bool,
+) {
+	id, _ := wa.node_attr(node, "id")
+	_, content_found := wa.state_store_get(loaded, .Outbound_Content, id)
+	peer.durable = found && content_found && bytes.equal(stored, raw) && loaded.revision == loaded.durable_revision
+	if !peer.durable {
+		peer.failed = true
+		return
+	}
+
+	to, _ := wa.node_attr(node, "to")
+	envelopes := make([dynamic]struct {
+			jid: string,
+			enc: ^wa.Binary_Node,
+		}, context.temp_allocator)
+
+	if participants := wa.node_child(node, "participants"); participants != nil {
+		recipients, _ := participants.content.([]wa.Binary_Node)
+
+		for &recipient in recipients {
+			jid, _ := wa.node_attr(recipient, "jid")
+			append(&envelopes, struct {
+					jid: string,
+					enc: ^wa.Binary_Node,
+				}{jid, wa.node_child(recipient, "enc")})
+		}
+	} else {
+		append(&envelopes, struct {
+				jid: string,
+				enc: ^wa.Binary_Node,
+			}{to, wa.node_child(node, "enc")})
+	}
+
+	peer.private_devices = 0
+	trusted := wa.signal_curve_public(peer.auth.credentials.identity_private)
+
+	for envelope in envelopes {
+		if envelope.enc == nil {
+			peer.failed = true
+			return
+		}
+
+		index := send_peer_device_index(envelope.jid)
+		wire, _ := envelope.enc.content.([]u8)
+		kind, _ := wa.node_attr(envelope.enc^, "type")
+		buffer: [16384]u8
+		count: int
+
+		if kind == "pkmsg" {
+			n, _, decrypt_error := wa.signal_session_decrypt_prekey(&peer.pairwise[index], buffer[:], wire, peer.local[index], trusted)
+			if decrypt_error.kind != .None {
+				peer.failed = true
+				return
+			}
+
+			count = n
+		} else {
+			n, decrypt_error := wa.signal_session_decrypt(&peer.pairwise[index], buffer[:], wire, trusted)
+			if decrypt_error.kind != .None {
+				peer.failed = true
+				return
+			}
+
+			count = n
+		}
+
+		clean := send_peer_unpad(buffer[:count])
+		if clean == nil {
+			peer.failed = true
+			return
+		}
+
+		peer.last_size = copy(peer.last_plain[:], clean)
+		peer.private_devices += 1
+	}
 }

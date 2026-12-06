@@ -201,3 +201,45 @@ lid_mapping_failed_save_keeps_the_store_unchanged :: proc(t: ^testing.T) {
 	testing.expect_value(t, fixture.store.revision, revision)
 	testing.expect(t, !identity_api_has(&fixture.store, .LID_Mapping, "pn:555@s.whatsapp.net"))
 }
+
+@(test)
+same_user_ignores_devices_and_follows_the_recorded_lid :: proc(t: ^testing.T) {
+	store: wa.State_Store
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&store, identity).kind == .None)
+	defer wa.state_store_clear(&store)
+
+	socket := wa.Socket {
+		store = &store,
+	}
+
+	testing.expect(t, wa.socket_same_user(&socket, "222:3@s.whatsapp.net", "222@s.whatsapp.net"))
+	testing.expect(t, wa.socket_same_user(&socket, "222@c.us", "222:1@s.whatsapp.net"))
+	testing.expect(t, wa.socket_same_user(&socket, "222_1:3@s.whatsapp.net", "222@s.whatsapp.net"))
+
+	// The rewrite does not depend on the JID already sitting in the buffer.
+	fresh: [wa.MAX_BARE_JID_SIZE]u8
+	testing.expect_value(
+		t,
+		wa.jid_legacy_domain_normalize(fresh[:], "222@c.us"),
+		"222@s.whatsapp.net",
+	)
+
+	testing.expect(t, !wa.socket_same_user(&socket, "222@s.whatsapp.net", "2222@s.whatsapp.net"))
+	testing.expect(t, !wa.socket_same_user(&socket, "999:2@lid", "222@s.whatsapp.net"))
+	testing.expect(t, !wa.socket_same_user(&socket, "", "222@s.whatsapp.net"))
+
+	assert(
+		wa.state_store_set(&store, .LID_Mapping, "lid:999@lid", transmute([]u8)string("222@s.whatsapp.net")).kind ==
+		.None,
+	)
+	assert(
+		wa.state_store_set(&store, .LID_Mapping, "pn:222@s.whatsapp.net", transmute([]u8)string("999@lid")).kind ==
+		.None,
+	)
+
+	testing.expect(t, wa.socket_same_user(&socket, "999:2@lid", "222@s.whatsapp.net"))
+	testing.expect(t, wa.socket_same_user(&socket, "222:5@s.whatsapp.net", "999@lid"))
+	testing.expect(t, !wa.socket_same_user(&socket, "999@lid", "333@s.whatsapp.net"))
+}

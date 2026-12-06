@@ -122,3 +122,92 @@ group_send_recipient_allocation_failure_stops_before_message_commit :: proc(t: ^
 		testing.expect(t, !pending && !retained)
 	}
 }
+
+@(test)
+private_send_reaches_every_device_of_the_person :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	context.user_ptr = peer
+	id, error := wa.socket_send_private_text(&peer.socket, "222@s.whatsapp.net", "hello both")
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	testing.expect(t, !peer.failed && peer.durable)
+	testing.expect_value(t, peer.private_devices, 2)
+	text, decode_error := wa.text_message_decode(peer.last_plain[:peer.last_size])
+	testing.expect_value(t, decode_error, wa.Message_Error.None)
+	testing.expect_value(t, text.text, "hello both")
+	testing.expect_value(t, len(peer.raw), 1)
+	if len(peer.raw) != 1 {
+		return
+	}
+
+	document, decoded := wa.binary_node_decode(peer.raw[0])
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decoded.kind, wa.Binary_Node_Error_Kind.None)
+	to, _ := wa.node_attr(document.root, "to")
+	testing.expect_value(t, to, "222@s.whatsapp.net")
+	testing.expect(t, wa.node_child(document.root, "enc") == nil)
+
+	// A device that lost its session cannot decrypt and asks again; only it
+	// gets a resend, under the same ID.
+	wa.signal_session_clear(&peer.pairwise[1])
+	peer.pairwise[1] = {}
+	retry_attrs := []wa.Binary_Node_Attribute{{"id", id}, {"from", "222:2@s.whatsapp.net"}, {"type", "retry"}}
+
+	retry_error := wa.socket_retry_outgoing(&peer.socket, {tag = "receipt", attrs = retry_attrs})
+	testing.expect_value(t, retry_error.kind, wa.Socket_Error_Kind.None)
+	testing.expect(t, !peer.failed && peer.durable)
+	testing.expect_value(t, len(peer.raw), 2)
+	testing.expect_value(t, peer.private_devices, 1)
+	again, _ := wa.text_message_decode(peer.last_plain[:peer.last_size])
+	testing.expect_value(t, again.text, "hello both")
+	if len(peer.raw) != 2 {
+		return
+	}
+
+	resend, resend_decoded := wa.binary_node_decode(peer.raw[1])
+	defer wa.binary_document_destroy(&resend)
+
+	testing.expect_value(t, resend_decoded.kind, wa.Binary_Node_Error_Kind.None)
+	resend_to, _ := wa.node_attr(resend.root, "to")
+	resend_id, _ := wa.node_attr(resend.root, "id")
+	testing.expect_value(t, resend_to, "222:2@s.whatsapp.net")
+	testing.expect_value(t, resend_id, id)
+
+	// Someone else cannot ask for it.
+	stranger_attrs := []wa.Binary_Node_Attribute{{"id", id}, {"from", "333:1@s.whatsapp.net"}, {"type", "retry"}}
+
+	stranger := wa.socket_retry_outgoing(&peer.socket, {tag = "receipt", attrs = stranger_attrs})
+	testing.expect_value(t, stranger.kind, wa.Socket_Error_Kind.Protocol_Error)
+	testing.expect_value(t, len(peer.raw), 2)
+}
+
+@(test)
+private_reaction_reaches_every_device_with_the_hide_mark :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	context.user_ptr = peer
+	received := wa.Socket_Message {
+		participant = "222:1@s.whatsapp.net",
+		id          = "3EB0QUESTION",
+	}
+
+	id, error := wa.socket_react(&peer.socket, &received, "👍")
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	testing.expect(t, !peer.failed && peer.durable)
+	testing.expect_value(t, peer.private_devices, 2)
+	reaction, decode_error := wa.reaction_message_decode(peer.last_plain[:peer.last_size])
+	testing.expect_value(t, decode_error.kind, wa.Media_Error_Kind.None)
+	testing.expect_value(t, reaction.text, "👍")
+	testing.expect_value(t, reaction.key.remote_jid, "222@s.whatsapp.net")
+	testing.expect_value(t, len(peer.raw), 1)
+	if len(peer.raw) == 1 {
+		reaction_stanza_expect(t, peer.raw[0])
+	}
+}

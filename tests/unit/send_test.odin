@@ -702,3 +702,214 @@ private_text_failed_session_leaves_the_store_unchanged :: proc(t: ^testing.T) {
 	testing.expect(t, found && bytes.equal(session_after, session_copy))
 	testing.expect(t, !identity_found)
 }
+
+@(test)
+private_device_reaction_stanza_carries_the_hide_mark :: proc(t: ^testing.T) {
+	fixture := private_text_fixture()
+	defer private_text_fixture_destroy(fixture)
+
+	jid := "222:1@s.whatsapp.net"
+	group_partial_session_install(&fixture.store, jid)
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&fixture.socket, &wire)
+	defer wa.frame_transport_clear(&fixture.socket.client.frames)
+
+	storage: [256]u8
+	n, encode_error := wa.reaction_message_encode(
+		storage[:],
+		{
+			key = {remote_jid = "222@s.whatsapp.net", id = "3EB0QUESTION", has_remote_jid = true, has_id = true},
+			has_key = true,
+			text = "👍",
+			has_text = true,
+		},
+	)
+	assert(encode_error.kind == .None)
+
+	id, error := wa.socket_send_private(&fixture.socket, jid, storage[:n])
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	stored, found := wa.state_store_get(&fixture.store, .Outbound_Message, id)
+	testing.expect(t, found)
+	_, content_found := wa.state_store_get(&fixture.store, .Outbound_Content, id)
+	testing.expect(t, content_found)
+	document, decode_error := wa.binary_node_decode(stored)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode_error.kind, wa.Binary_Node_Error_Kind.None)
+	to, _ := wa.node_attr(document.root, "to")
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, to, jid)
+	testing.expect_value(t, kind, "reaction")
+	enc := wa.node_child(document.root, "enc")
+	testing.expect(t, enc != nil)
+	if enc != nil {
+		hide, _ := wa.node_attr(enc^, "decrypt-fail")
+		testing.expect_value(t, hide, "hide")
+	}
+
+	missing := wa.Socket_Message {
+		participant = jid,
+	}
+
+	_, invalid := wa.socket_react(&fixture.socket, &missing)
+	testing.expect_value(t, invalid.kind, wa.Socket_Error_Kind.Invalid_Config)
+}
+
+@(test)
+device_sent_message_wraps_the_payload_and_its_context :: proc(t: ^testing.T) {
+	// A conversation (1) beside a messageContextInfo (35).
+	payload := transmute([]u8)string("\x0a\x02hi\x9a\x02\x02\x1a\x00")
+	wrapped, error := wa.device_sent_message_encode("222@s.whatsapp.net", payload)
+	defer delete(wrapped)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	dsm, dsm_count := poll_field(wrapped, 31)
+	testing.expect_value(t, dsm_count, 1)
+	destination, _ := poll_field(dsm.data, 1)
+	inner, _ := poll_field(dsm.data, 2)
+	testing.expect_value(t, cast(string)destination.data, "222@s.whatsapp.net")
+	testing.expect_value(t, cast(string)inner.data, cast(string)payload)
+	context_info, context_count := poll_field(wrapped, 35)
+	testing.expect_value(t, context_count, 1)
+	testing.expect_value(t, cast(string)context_info.data, "\x1a\x00")
+
+	plain, plain_error := wa.device_sent_message_encode("222@s.whatsapp.net", transmute([]u8)string("\x0a\x02hi"))
+	defer delete(plain)
+
+	testing.expect_value(t, plain_error.kind, wa.Socket_Error_Kind.None)
+	_, none := poll_field(plain, 35)
+	testing.expect_value(t, none, 0)
+}
+
+// Message.interactiveMessage (45) holding an empty nativeFlowMessage (6).
+NATIVE_FLOW_MESSAGE :: "\xea\x02\x02\x32\x00"
+
+native_flow_biz_expect :: proc(t: ^testing.T, root: wa.Binary_Node) {
+	biz := wa.node_child(root, "biz")
+	testing.expect(t, biz != nil)
+	if biz == nil {
+		return
+	}
+
+	interactive := wa.node_child(biz^, "interactive")
+	testing.expect(t, interactive != nil)
+	if interactive == nil {
+		return
+	}
+
+	kind, _ := wa.node_attr(interactive^, "type")
+	version, _ := wa.node_attr(interactive^, "v")
+	testing.expect_value(t, kind, "native_flow")
+	testing.expect_value(t, version, "1")
+	flow := wa.node_child(interactive^, "native_flow")
+	testing.expect(t, flow != nil)
+	if flow == nil {
+		return
+	}
+
+	flow_version, _ := wa.node_attr(flow^, "v")
+	name, _ := wa.node_attr(flow^, "name")
+	testing.expect_value(t, flow_version, "9")
+	testing.expect_value(t, name, "mixed")
+}
+
+@(test)
+native_flow_stanzas_carry_the_biz_child :: proc(t: ^testing.T) {
+	flow := transmute([]u8)string(NATIVE_FLOW_MESSAGE)
+	// The same message inside a viewOnceMessage (37) wrapper.
+	wrapped := transmute([]u8)string("\xaa\x02\x07\x0a\x05\xea\x02\x02\x32\x00")
+	// An interactiveMessage with a body (1) and no native flow.
+	other := transmute([]u8)string("\xea\x02\x02\x0a\x00")
+
+	testing.expect(t, wa.message_stanza_extras(flow).native_flow)
+	testing.expect(t, wa.message_stanza_extras(wrapped).native_flow)
+	testing.expect(t, !wa.message_stanza_extras(other).native_flow)
+	plain := wa.message_stanza_extras(transmute([]u8)string("\x0a\x02hi"))
+	testing.expect_value(t, plain, wa.Stanza_Extras{})
+
+	// Message.reactionMessage (46), Message.encReactionMessage (56), and a
+	// reaction inside an ephemeralMessage (40) wrapper.
+	for payload in ([]string{"\xf2\x02\x00", "\xc2\x03\x00", "\xc2\x02\x05\x0a\x03\xf2\x02\x00"}) {
+		extras := wa.message_stanza_extras(transmute([]u8)payload)
+		testing.expect(t, extras.reaction)
+		testing.expect_value(t, wa.stanza_extras_type(extras), "reaction")
+	}
+
+	// Other stanzas keep the enc node without the hide attribute.
+	text_wire, text_error := wa.socket_group_stanza_wire(
+		"123@g.us",
+		"lid",
+		"",
+		"3EB0TEXT",
+		[]u8{1},
+		nil,
+		nil,
+		false,
+		plain,
+	)
+	defer delete(text_wire)
+
+	testing.expect_value(t, text_error.kind, wa.Socket_Error_Kind.None)
+	text_document, text_decode := wa.binary_node_decode(text_wire)
+	defer wa.binary_document_destroy(&text_document)
+
+	testing.expect_value(t, text_decode.kind, wa.Binary_Node_Error_Kind.None)
+	text_enc := wa.node_child(text_document.root, "enc")
+	testing.expect(t, text_enc != nil)
+	if text_enc != nil {
+		_, has_hide := wa.node_attr(text_enc^, "decrypt-fail")
+		testing.expect(t, !has_hide)
+	}
+
+	wire, e := wa.socket_group_stanza_wire(
+		"123@g.us",
+		"lid",
+		"",
+		"3EB0BUTTONS",
+		[]u8{1},
+		[]u8{9},
+		nil,
+		true,
+		wa.message_stanza_extras(wrapped),
+	)
+	defer delete(wire)
+
+	testing.expect_value(t, e.kind, wa.Socket_Error_Kind.None)
+	document, decode_error := wa.binary_node_decode(wire)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode_error.kind, wa.Binary_Node_Error_Kind.None)
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, kind, "text")
+	testing.expect(t, wa.node_child(document.root, "device-identity") != nil)
+	native_flow_biz_expect(t, document.root)
+}
+
+@(test)
+private_native_flow_stanza_carries_the_biz_child :: proc(t: ^testing.T) {
+	fixture := private_text_fixture()
+	defer private_text_fixture_destroy(fixture)
+
+	jid := "222:1@s.whatsapp.net"
+	group_partial_session_install(&fixture.store, jid)
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&fixture.socket, &wire)
+	defer wa.frame_transport_clear(&fixture.socket.client.frames)
+
+	flow := transmute([]u8)string(NATIVE_FLOW_MESSAGE)
+	id, error := wa.socket_send_private(&fixture.socket, jid, flow)
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	stored, found := wa.state_store_get(&fixture.store, .Outbound_Message, id)
+	testing.expect(t, found)
+	document, decode_error := wa.binary_node_decode(stored)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode_error.kind, wa.Binary_Node_Error_Kind.None)
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, kind, "text")
+	native_flow_biz_expect(t, document.root)
+}

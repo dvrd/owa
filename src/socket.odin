@@ -52,6 +52,11 @@ Socket_Error_Kind :: enum {
 	Contacts_Syncing,
 	Contact_Already_Exists,
 	Contact_Unconfirmed,
+	// Encoding a poll or reading a vote on one failed; see Socket_Error.poll.
+	Poll_Message_Failed,
+	// Encoding a buttons message or reading a tapped button failed; see
+	// Socket_Error.buttons.
+	Buttons_Message_Failed,
 }
 
 Socket_Error :: struct {
@@ -68,6 +73,8 @@ Socket_Error :: struct {
 	message:    Message_Error,
 	media:      Media_Error,
 	device:     Device_Error,
+	poll:       Poll_Error,
+	buttons:    Buttons_Error,
 }
 
 Socket_Config :: struct {
