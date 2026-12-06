@@ -370,9 +370,89 @@ socket_send_private_text :: proc(
 		return "", {kind = .Message_Failed, message = err}
 	}
 
-	if n + 16 > MAX_SIGNAL_PLAINTEXT_SIZE {
-		return "", {kind = .Invalid_State}
+	return socket_send_private(socket, jid, buffer[:n], message_id)
+}
+
+// Sends an encoded Message to a private chat on the path that
+// socket_send_private_text uses. A user JID without a device reaches every
+// device of that person and this account's other devices, which show it as
+// sent. A JID with a device reaches that device only. The payload's stanza
+// type, poll meta and biz child follow message_stanza_extras. Returns an
+// owned message ID.
+socket_send_private :: proc(
+	socket: ^Socket,
+	jid: string,
+	protobuf: []u8,
+	message_id: string = "",
+) -> (
+	string,
+	Socket_Error,
+) {
+	if e := socket_private_send_validate(socket, jid, protobuf, message_id); e.kind != .None {
+		return "", e
 	}
+
+	if jid_has_device(jid) {
+		return socket_send_private_device(socket, jid, protobuf, message_id)
+	}
+
+	return socket_send_private_devices(socket, jid, protobuf, message_id)
+}
+
+socket_private_send_validate :: proc(
+	socket: ^Socket,
+	jid: string,
+	protobuf: []u8,
+	message_id: string,
+) -> Socket_Error {
+	if group_jid_valid(jid) || !device_user_jid_valid(jid, true) {
+		return {kind = .Invalid_Config}
+	}
+
+	if len(protobuf) == 0 || (message_id != "" && !socket_inbox_id_valid(message_id)) {
+		return {kind = .Invalid_Config}
+	}
+
+	if socket == nil ||
+	   socket.phase != .Online ||
+	   socket.store == nil ||
+	   !socket.store.initialized ||
+	   socket.prekeys == nil {
+		return {kind = .Invalid_State}
+	}
+
+	// The copy for this account's other devices wraps the payload.
+	if len(protobuf) + MAX_DEVICE_SENT_OVERHEAD > MAX_SIGNAL_PLAINTEXT_SIZE {
+		return {kind = .Invalid_State}
+	}
+
+	return {}
+}
+
+// Reports a device suffix in a user JID, as "user:device@server".
+jid_has_device :: proc(jid: string) -> bool {
+	at := strings.index_byte(jid, '@')
+	return at > 0 && strings.index_byte(jid[:at], ':') >= 0
+}
+
+// Sends to one device. stage_content keeps the payload for retries; a retry
+// passes false so the original payload and chat stay recorded. extras_source
+// is the payload whose stanza extras apply, when protobuf wraps it.
+socket_send_private_device :: proc(
+	socket: ^Socket,
+	jid: string,
+	protobuf: []u8,
+	message_id: string = "",
+	stage_content := true,
+	extras_source: []u8 = nil,
+) -> (
+	string,
+	Socket_Error,
+) {
+	if e := socket_private_send_validate(socket, jid, protobuf, message_id); e.kind != .None {
+		return "", e
+	}
+
 
 	id: string
 	if message_id != "" {
@@ -421,7 +501,7 @@ socket_send_private_text :: proc(
 		return "", session_error
 	}
 
-	padded := pad_outbound_message(buffer[:n])
+	padded := pad_outbound_message(protobuf)
 	defer {
 		crypto.zero_explicit(raw_data(padded), len(padded))
 		delete(padded)
@@ -456,18 +536,18 @@ socket_send_private_text :: proc(
 		return "", {kind = .Signal_Failed, signal = encrypt_error}
 	}
 
+	extras := message_stanza_extras(extras_source if extras_source != nil else protobuf)
 	enc_type := "pkmsg" if kind == .Prekey else "msg"
-	enc_attrs := [2]Binary_Node_Attribute {
-		{"v", "2"},
-		{"type", enc_type},
-	}
+	enc_attrs := [3]Binary_Node_Attribute{{"v", "2"}, {"type", enc_type}, DECRYPT_FAIL_HIDE}
 
-	children := [2]Binary_Node {
+	children := [4]Binary_Node {
 		{
 			tag = "enc",
-			attrs = enc_attrs[:],
+			attrs = enc_attrs[:extras.reaction ? 3 : 2],
 			content = cipher[:written],
 		},
+		{},
+		{},
 		{},
 	}
 
@@ -501,9 +581,12 @@ socket_send_private_text :: proc(
 		count = 2
 	}
 
+	extra_nodes: Stanza_Extra_Nodes
+	count = stanza_extras_append(&extra_nodes, extras, children[:], count)
+
 	attrs := [3]Binary_Node_Attribute {
 		{"id", id},
-		{"type", "text"},
+		{"type", stanza_extras_type(extras)},
 		{"to", jid},
 	}
 
@@ -535,6 +618,308 @@ socket_send_private_text :: proc(
 
 	if stored := state_store_set(&candidate, .Outbound_Message, id, wire); stored.kind != .None {
 		return "", {kind = .State_Failed, state = stored}
+	}
+
+	if stage_content {
+		if e := socket_group_content_stage(staged, jid, "", id, protobuf); e.kind != .None {
+			return "", e
+		}
+	}
+
+	if commit_error := socket_store_commit(socket, &candidate); commit_error.kind != .None {
+		return "", commit_error
+	}
+
+	success = true
+	if write_error := socket_write(socket, wire); write_error.kind != .None {
+		return id, write_error
+	}
+
+	return id, {}
+}
+
+// DeviceSentMessage adds a field header, the destination JID and its header.
+MAX_DEVICE_SENT_OVERHEAD :: 16 + MAX_BARE_JID_SIZE
+
+// Wraps a payload as the copy this account's other devices receive:
+// Message.deviceSentMessage (31) names the chat and holds the payload, and
+// the payload's messageContextInfo (35) is repeated beside it, as whatsmeow
+// sends it. The result is owned by the caller.
+device_sent_message_encode :: proc(destination: string, message: []u8) -> ([]u8, Socket_Error) {
+	context_info: []u8
+	has_context := false
+	at := 0
+
+	for at < len(message) {
+		field, e := protobuf_field_read(message, &at)
+		if e != .None {
+			return nil, {kind = .Protocol_Error}
+		}
+
+		if field.number == 35 && field.wire_type == 2 {
+			context_info, has_context = field.data, true
+		}
+	}
+
+	inner := message_field_size(1, len(destination)) + message_field_size(2, len(message))
+	size := message_field_size(31, inner)
+	if has_context {
+		size += message_field_size(35, len(context_info))
+	}
+
+	dst, allocation := make([]u8, size)
+	if allocation != nil {
+		return nil, {kind = .Allocation_Failed, allocation = allocation}
+	}
+
+	writer := Protobuf_Writer {
+		dst    = dst,
+		target = dst,
+	}
+
+	protobuf_write_header(&writer, 31, inner)
+	protobuf_write_string(&writer, 1, destination)
+	protobuf_write_bytes(&writer, 2, message)
+	if has_context {
+		protobuf_write_bytes(&writer, 35, context_info)
+	}
+
+	if writer.err != .None || writer.at != size {
+		delete(dst)
+		return nil, {kind = .Protocol_Error}
+	}
+
+	return dst, {}
+}
+
+// Sends to every device of the chat's user and to this account's other
+// devices. Those get the payload wrapped as a DeviceSentMessage so they show
+// it as sent to the chat. Without any device known, the user's primary
+// device is tried directly.
+socket_send_private_devices :: proc(
+	socket: ^Socket,
+	jid: string,
+	protobuf: []u8,
+	message_id: string = "",
+) -> (
+	string,
+	Socket_Error,
+) {
+	chat_storage: [MAX_BARE_JID_SIZE]u8
+	chat, chat_ok := jid_bare(chat_storage[:], jid)
+	if !chat_ok {
+		return "", {kind = .Invalid_Config}
+	}
+
+	chat = jid_legacy_domain_normalize(chat_storage[:], chat)
+
+	me := cast(string)socket.auth.account.jid[:socket.auth.account.jid_size]
+	lid_bytes, have_lid := state_store_get(socket.store, .LID_Mapping, "self")
+	// Device queries can replace the store, so keep owned copies.
+	lid, lid_allocation := strings.clone(cast(string)lid_bytes)
+	if lid_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = lid_allocation}
+	}
+	defer delete(lid)
+
+	// This account under the same kind of identity as the chat.
+	own_storage: [MAX_BARE_JID_SIZE]u8
+	own, own_ok := jid_bare(own_storage[:], me)
+	if strings.has_suffix(chat, "@lid") {
+		own, own_ok = jid_bare(own_storage[:], lid)
+		own_ok = own_ok && have_lid
+	}
+
+	users := [2]string{chat, own}
+	user_count := own_ok && own != chat ? 2 : 1
+	devices := make([dynamic]string)
+	defer {
+		for device in devices {
+			delete(device)
+		}
+
+		delete(devices)
+	}
+
+	if e := socket_group_devices_batch(socket, users[:user_count], &devices, me, lid, have_lid);
+	   e.kind != .None {
+		return "", e
+	}
+
+	peer_devices := make([dynamic]string)
+	defer delete(peer_devices)
+
+	own_devices := make([dynamic]string)
+	defer delete(own_devices)
+
+	for device in devices {
+		bare_storage: [MAX_BARE_JID_SIZE]u8
+		bare, ok := jid_bare(bare_storage[:], device)
+		if !ok {
+			return "", {kind = .Protocol_Error}
+		}
+
+		if bare == chat {
+			append(&peer_devices, device)
+		} else {
+			append(&own_devices, device)
+		}
+	}
+
+	if len(peer_devices) == 0 {
+		return socket_send_private_device(socket, chat, protobuf, message_id)
+	}
+
+	id: string
+	if message_id != "" {
+		cloned, allocation := strings.clone(message_id)
+		if allocation != nil {
+			return "", {kind = .Allocation_Failed, allocation = allocation}
+		}
+
+		id = cloned
+	} else {
+		id = generate_outbound_message_id()
+	}
+
+	success := false
+	defer if !success {
+		delete(id)
+	}
+
+	dsm, dsm_error := device_sent_message_encode(chat, protobuf)
+	if dsm_error.kind != .None {
+		return "", dsm_error
+	}
+	defer {
+		crypto.zero_explicit(raw_data(dsm), len(dsm))
+		delete(dsm)
+	}
+
+	padded := pad_outbound_message(protobuf)
+	defer {
+		crypto.zero_explicit(raw_data(padded), len(padded))
+		delete(padded)
+	}
+
+	padded_dsm := pad_outbound_message(dsm)
+	defer {
+		crypto.zero_explicit(raw_data(padded_dsm), len(padded_dsm))
+		delete(padded_dsm)
+	}
+
+	// Sessions, the outbound stanza and its content commit together.
+	candidate: State_Store
+	defer state_store_clear(&candidate)
+
+	if clone_error := socket_store_clone(&candidate, socket.store); clone_error.kind != .None {
+		return "", clone_error
+	}
+
+	staged := new(Socket)
+	if staged == nil {
+		return "", {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer free(staged)
+
+	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
+
+	extras := message_stanza_extras(protobuf)
+	peer_part, peer_error := socket_group_participants_prepare(
+		socket,
+		staged,
+		peer_devices[:],
+		padded,
+		"",
+		extras.reaction,
+	)
+	if peer_error.kind != .None {
+		return "", peer_error
+	}
+	defer socket_group_participants_destroy(&peer_part)
+
+	own_part, own_error := socket_group_participants_prepare(
+		socket,
+		staged,
+		own_devices[:],
+		padded_dsm,
+		"",
+		extras.reaction,
+	)
+	if own_error.kind != .None {
+		return "", own_error
+	}
+	defer socket_group_participants_destroy(&own_part)
+
+	participant_nodes, nodes_allocation := slice.concatenate(
+		[][]Binary_Node{peer_part.participant_nodes, own_part.participant_nodes},
+	)
+	if nodes_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = nodes_allocation}
+	}
+	defer delete(participant_nodes)
+
+	children := [5]Binary_Node{{tag = "participants", content = participant_nodes}, {}, {}, {}, {}}
+
+	count := 1
+	identity: [MAX_PAIRING_IDENTITY_SIZE]u8
+	if peer_part.include_identity || own_part.include_identity {
+		account := &socket.auth.account
+		identity_size, identity_error := pairing_signed_identity_encode(
+			identity[:],
+			{
+				details = account.details[:account.details_size],
+				account_signature_key = account.account_signature_key[:],
+				account_signature = account.account_signature[:],
+				device_signature = account.device_signature[:],
+			},
+			true,
+		)
+		if identity_error != .None {
+			return "", {kind = .Protocol_Error}
+		}
+
+		children[1] = {
+			tag     = "device-identity",
+			content = identity[:identity_size],
+		}
+
+		count = 2
+	}
+
+	extra_nodes: Stanza_Extra_Nodes
+	count = stanza_extras_append(&extra_nodes, extras, children[:], count)
+
+	attrs := [3]Binary_Node_Attribute{{"id", id}, {"type", stanza_extras_type(extras)}, {"to", chat}}
+
+	node := Binary_Node {
+		tag     = "message",
+		attrs   = attrs[:],
+		content = children[:count],
+	}
+
+	size, node_measured := binary_node_encode(nil, node)
+	if node_measured.kind != .Destination_Undersized {
+		return "", {kind = .Binary_Failed, binary = node_measured}
+	}
+
+	wire, wire_allocation := make([]u8, size)
+	if wire_allocation != nil {
+		return "", {kind = .Allocation_Failed, allocation = wire_allocation}
+	}
+	defer delete(wire)
+
+	if _, encoded := binary_node_encode(wire, node); encoded.kind != .None {
+		return "", {kind = .Binary_Failed, binary = encoded}
+	}
+
+	if stored := state_store_set(&candidate, .Outbound_Message, id, wire); stored.kind != .None {
+		return "", {kind = .State_Failed, state = stored}
+	}
+
+	if e := socket_group_content_stage(staged, chat, "", id, protobuf); e.kind != .None {
+		return "", e
 	}
 
 	if commit_error := socket_store_commit(socket, &candidate); commit_error.kind != .None {
@@ -821,6 +1206,7 @@ socket_group_participants_prepare :: proc(
 	devices: []string,
 	padded_distribution: []u8,
 	media_type: string,
+	hide_failure := false,
 ) -> (
 	Socket_Group_Participants,
 	Socket_Error,
@@ -837,7 +1223,8 @@ socket_group_participants_prepare :: proc(
 	}
 
 	for jid, i in devices {
-		result.ciphertexts[i] = make([]u8, 2048)
+		// Room for the padded payload plus the Signal envelope.
+		result.ciphertexts[i] = make([]u8, len(padded_distribution) + 2048)
 		kind, size, encryption_error := socket_group_distribution_encrypt(
 			socket,
 			staged,
@@ -859,6 +1246,11 @@ socket_group_participants_prepare :: proc(
 		result.enc_attrs[i] = {{"v", "2"}, {"type", type}, {"mediatype", media_type}}
 
 		attr_count := media_type == "" ? 2 : 3
+		if hide_failure && media_type == "" {
+			result.enc_attrs[i][2] = DECRYPT_FAIL_HIDE
+			attr_count = 3
+		}
+
 		result.participant_children[i] = {
 			{
 				tag = "enc",
@@ -914,26 +1306,37 @@ socket_group_sender_stage :: proc(
 	return socket_peer_touch(staged, staged.store, PEER_ACTIVITY_SENDER_KEY, key_name)
 }
 
+// extras is message_stanza_extras of the plaintext: the poll meta and the
+// native flow biz children WhatsApp expects for those payloads.
 socket_group_stanza_wire :: proc(
 	group, mode, only_device, id: string,
 	ciphertext, identity: []u8,
 	participant_nodes: []Binary_Node,
 	include_identity: bool,
+	extras: Stanza_Extras = {},
 ) -> (
 	[]u8,
 	Socket_Error,
 ) {
-	children := [?]Binary_Node {
+	skmsg_attrs := [3]Binary_Node_Attribute{{"v", "2"}, {"type", "skmsg"}, DECRYPT_FAIL_HIDE}
+
+	children := [5]Binary_Node {
 		{
 			tag = "enc",
-			attrs = []Binary_Node_Attribute{{"v", "2"}, {"type", "skmsg"}},
+			attrs = skmsg_attrs[:extras.reaction ? 3 : 2],
 			content = ciphertext,
 		},
 		{tag = "participants", content = participant_nodes[:]},
 		{tag = "device-identity", content = identity},
+		{},
+		{},
 	}
 
 	child_count := include_identity ? 3 : 2
+	extra_nodes: Stanza_Extra_Nodes
+	child_count = stanza_extras_append(&extra_nodes, extras, children[:], child_count)
+	stanza_type := stanza_extras_type(extras)
+
 	effective_mode := mode
 	if effective_mode == "" {
 		effective_mode = "pn"
@@ -941,18 +1344,12 @@ socket_group_stanza_wire :: proc(
 
 	node := Binary_Node {
 		tag     = "message",
-		attrs   = []Binary_Node_Attribute {
-			{"id", id},
-			{"type", "text"},
-			{"to", group},
-			{"addressing_mode", effective_mode},
-		},
 		content = children[:child_count],
 	}
 
 	node_attrs := [5]Binary_Node_Attribute {
 		{"id", id},
-		{"type", "text"},
+		{"type", stanza_type},
 		{"to", group},
 		{"addressing_mode", effective_mode},
 		{"participant", only_device},
@@ -979,6 +1376,7 @@ socket_group_stanza_encode :: proc(
 	group, mode, only_device, id: string,
 	ciphertext: []u8,
 	participants: ^Socket_Group_Participants,
+	extras: Stanza_Extras = {},
 ) -> (
 	[]u8,
 	Socket_Error,
@@ -1013,6 +1411,7 @@ socket_group_stanza_encode :: proc(
 		identity[:identity_size],
 		participants.participant_nodes,
 		participants.include_identity,
+		extras,
 	)
 }
 
@@ -1233,6 +1632,7 @@ socket_group_dispatch :: proc(
 		id,
 		ciphertext,
 		participants,
+		message_stanza_extras(protobuf),
 	)
 	if wire_error.kind != .None {
 		return "", wire_error
@@ -1360,6 +1760,7 @@ socket_group_send_prepared :: proc(
 		devices,
 		padded_distribution,
 		media_type,
+		message_stanza_extras(protobuf).reaction,
 	)
 	if participant_error.kind != .None {
 		return "", participant_error
@@ -1944,4 +2345,181 @@ socket_send_primary_device_message :: proc(
 	}
 
 	return {}
+}
+
+// Stanza parts that WhatsApp clients add for some payloads. A poll carries a
+// meta polltype child. A buttons or list message carries a biz child, which
+// recipients' apps look for before showing the buttons; a list is also a
+// media stanza.
+// Recipients' apps show a reaction sent with stanza type "reaction" only
+// when every enc node carries this attribute, as whatsmeow and Baileys send
+// it. It asks the recipient to hide a reaction it cannot decrypt instead of
+// showing a failure.
+DECRYPT_FAIL_HIDE :: Binary_Node_Attribute{"decrypt-fail", "hide"}
+
+Stanza_Extras :: struct {
+	poll_type:   string, // "creation" or "vote"
+	native_flow: bool, // an interactive message with native flow buttons
+	reaction:    bool, // a reactionMessage or an encReactionMessage
+}
+
+Stanza_Extra_Nodes :: struct {
+	meta_attrs:        [1]Binary_Node_Attribute,
+	interactive_attrs: [2]Binary_Node_Attribute,
+	native_flow_attrs: [2]Binary_Node_Attribute,
+	interactive:       [1]Binary_Node,
+	native_flow:       [1]Binary_Node,
+}
+
+message_stanza_extras :: proc(protobuf: []u8) -> Stanza_Extras {
+	return {
+		poll_type = message_poll_type(protobuf),
+		native_flow = message_native_flow(protobuf, 0),
+		reaction = message_reaction(protobuf, 0),
+	}
+}
+
+// Reports a Message.reactionMessage (46) or encReactionMessage (56), at the
+// top level or inside the wrappers a message may travel in.
+message_reaction :: proc(src: []u8, depth: int) -> bool {
+	if depth > MAX_MESSAGE_NESTING {
+		return false
+	}
+
+	at := 0
+
+	for at < len(src) {
+		field, e := protobuf_field_read(src, &at)
+		if e != .None {
+			return false
+		}
+
+		if field.wire_type != 2 {
+			continue
+		}
+
+		switch field.number {
+		case 46, 56:
+			return true
+
+		case 37, 40, 53, 55, 59:
+			inner, found := poll_wrapped_message(field.data)
+			if !found {
+				return false
+			}
+
+			return message_reaction(inner, depth + 1)
+		}
+	}
+
+	return false
+}
+
+// Reports a Message.interactiveMessage (45) that holds a nativeFlowMessage
+// (6), at the top level or inside the wrappers a message may travel in.
+message_native_flow :: proc(src: []u8, depth: int) -> bool {
+	if depth > MAX_MESSAGE_NESTING {
+		return false
+	}
+
+	at := 0
+
+	for at < len(src) {
+		field, e := protobuf_field_read(src, &at)
+		if e != .None {
+			return false
+		}
+
+		if field.wire_type != 2 {
+			continue
+		}
+
+		switch field.number {
+		case 45:
+			inner_at := 0
+
+			for inner_at < len(field.data) {
+				inner, inner_error := protobuf_field_read(field.data, &inner_at)
+				if inner_error != .None {
+					return false
+				}
+
+				if inner.number == 6 && inner.wire_type == 2 {
+					return true
+				}
+			}
+
+			return false
+
+		case 37, 40, 53, 55, 59:
+			inner, found := poll_wrapped_message(field.data)
+			if !found {
+				return false
+			}
+
+			return message_native_flow(inner, depth + 1)
+		}
+	}
+
+	return false
+}
+
+stanza_extras_type :: proc(extras: Stanza_Extras) -> string {
+	if extras.reaction {
+		return "reaction"
+	}
+
+	if extras.poll_type != "" {
+		return "poll"
+	}
+
+	return "text"
+}
+
+// Writes the meta and biz children after children[:count] and returns the
+// new count. The children borrow storage, which must outlive their encoding.
+stanza_extras_append :: proc(
+	storage: ^Stanza_Extra_Nodes,
+	extras: Stanza_Extras,
+	children: []Binary_Node,
+	count: int,
+) -> int {
+	n := count
+
+	if extras.poll_type != "" && n < len(children) {
+		storage.meta_attrs = {{"polltype", extras.poll_type}}
+
+		children[n] = {
+			tag   = "meta",
+			attrs = storage.meta_attrs[:],
+		}
+
+		n += 1
+	}
+
+	if extras.native_flow && n < len(children) {
+		storage.native_flow_attrs = {{"v", "9"}, {"name", "mixed"}}
+
+		storage.native_flow[0] = {
+			tag   = "native_flow",
+			attrs = storage.native_flow_attrs[:],
+		}
+
+		storage.interactive_attrs = {{"type", "native_flow"}, {"v", "1"}}
+
+		storage.interactive[0] = {
+			tag     = "interactive",
+			attrs   = storage.interactive_attrs[:],
+			content = storage.native_flow[:],
+		}
+
+		children[n] = {
+			tag     = "biz",
+			content = storage.interactive[:],
+		}
+
+		n += 1
+	}
+
+	return n
 }

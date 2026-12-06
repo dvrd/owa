@@ -135,6 +135,10 @@ send_reaction_delivers_checkmark_by_default_and_custom_text :: proc(t: ^testing.
 	testing.expect(t, reaction.sender_timestamp_ms >= before)
 	testing.expect(t, reaction.sender_timestamp_ms <= time.now()._nsec / i64(time.Millisecond))
 	testing.expect_value(t, peer.media_type_size, 0)
+	testing.expect_value(t, len(peer.raw), 1)
+	if len(peer.raw) == 1 {
+		reaction_stanza_expect(t, peer.raw[0])
+	}
 
 	other_id, other_error := wa.socket_send_reaction(&peer.socket, key, "👍")
 	defer delete(other_id)
@@ -200,4 +204,45 @@ http_execute_reports_executor_failure_as_media_http_failure :: proc(t: ^testing.
 	testing.expect_value(t, len(response.body), 0)
 	testing.expect(t, sync.atomic_load(&marker.completed))
 	testing.expect_value(t, peer.socket.query_depth, 0)
+}
+
+// A reaction stanza has type "reaction" and every enc node asks the
+// recipient to hide a failure, or recipients' apps do not show it.
+reaction_stanza_expect :: proc(t: ^testing.T, wire: []u8) {
+	document, decode_error := wa.binary_node_decode(wire)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode_error.kind, wa.Binary_Node_Error_Kind.None)
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, kind, "reaction")
+	encs := 0
+	nodes, _ := document.root.content.([]wa.Binary_Node)
+
+	for child in nodes {
+		if child.tag == "enc" {
+			hide, _ := wa.node_attr(child, "decrypt-fail")
+			testing.expect_value(t, hide, "hide")
+			encs += 1
+		}
+
+		if child.tag != "participants" {
+			continue
+		}
+
+		devices, _ := child.content.([]wa.Binary_Node)
+
+		for device in devices {
+			enc := wa.node_child(device, "enc")
+			testing.expect(t, enc != nil)
+			if enc == nil {
+				continue
+			}
+
+			hide, _ := wa.node_attr(enc^, "decrypt-fail")
+			testing.expect_value(t, hide, "hide")
+			encs += 1
+		}
+	}
+
+	testing.expect(t, encs > 1)
 }

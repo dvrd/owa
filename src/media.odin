@@ -3307,6 +3307,125 @@ socket_send_reaction :: proc(
 	return socket_send_group(socket, key.remote_jid, buffer[:n])
 }
 
+// Reacts to a received message in the chat it came from, group or private.
+// An empty emoji removes this account's reaction. A private reaction reaches
+// every device of the other person and this account's other devices.
+// Returns an owned message ID.
+socket_react :: proc(
+	socket: ^Socket,
+	message: ^Socket_Message,
+	emoji: string = "✅",
+) -> (
+	string,
+	Socket_Error,
+) {
+	if socket == nil || socket.phase != .Online {
+		return "", {kind = .Invalid_State}
+	}
+
+	if message == nil ||
+	   !stanza_id_valid(message.id) ||
+	   len(emoji) > 64 ||
+	   !utf8.valid_string(emoji) {
+		return "", {kind = .Invalid_Config}
+	}
+
+	sender: [MAX_BARE_JID_SIZE]u8
+	key := Message_Key {
+		id          = message.id,
+		from_me     = message.from_me,
+		has_id      = true,
+		has_from_me = true,
+	}
+
+	if message.group != "" {
+		key.remote_jid, key.has_remote_jid = message.group, true
+		if !message.from_me {
+			participant, ok := jid_bare(sender[:], message.participant)
+			if !ok {
+				return "", {kind = .Invalid_Config}
+			}
+
+			key.participant, key.has_participant = participant, true
+		}
+
+		return socket_send_reaction(socket, key, emoji)
+	}
+
+	// A private chat is named by the other person. For a message this account
+	// sent from another device, that person is the recipient.
+	device := message.participant
+	if message.from_me {
+		device = message.recipient
+	}
+
+	chat, ok := jid_bare(sender[:], device)
+	if !ok {
+		return "", {kind = .Invalid_Config}
+	}
+
+	key.remote_jid, key.has_remote_jid = chat, true
+
+	buffer: [1024]u8
+	n, e := reaction_message_encode(
+		buffer[:],
+		{
+			key = key,
+			has_key = true,
+			text = emoji,
+			has_text = true,
+			sender_timestamp_ms = time.now()._nsec / cast(i64)time.Millisecond,
+			has_sender_timestamp_ms = true,
+		},
+	)
+
+	if e.kind != .None {
+		return "", {kind = .Media_Failed, media = e}
+	}
+
+	return socket_send_private(socket, chat, buffer[:n])
+}
+
+// Reads a reaction from a received message. accepted is false, without an
+// error, when the message is not a reaction, reacts to a message other than
+// target_id, or comes from someone other than respondent. Empty filters
+// accept everything. An empty reaction.text means the reaction was removed;
+// each new reaction from a person replaces their earlier one. The result
+// borrows message.protobuf.
+socket_reaction_read :: proc(
+	socket: ^Socket,
+	message: ^Socket_Message,
+	target_id: string = "",
+	respondent: string = "",
+) -> (
+	reaction: Reaction_Message,
+	accepted: bool,
+	err: Socket_Error,
+) {
+	if socket == nil || message == nil {
+		return {}, false, {kind = .Invalid_State}
+	}
+
+	decoded, e := reaction_message_decode(message.protobuf)
+	if e.kind != .None {
+		return {}, false, {kind = .Media_Failed, media = e}
+	}
+
+	if !decoded.has_key || !decoded.key.has_id {
+		return {}, false, {}
+	}
+
+	if target_id != "" && decoded.key.id != target_id {
+		return {}, false, {}
+	}
+
+	if respondent != "" && !socket_same_user(socket, message.participant, respondent) {
+		return {}, false, {}
+	}
+
+	return decoded, true, {}
+}
+
 socket_send_media :: proc(
 	socket: ^Socket,
 	group: string,

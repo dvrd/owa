@@ -1094,3 +1094,61 @@ media_upload_url_rejects_hosts_outside_whatsapp_net :: proc(t: ^testing.T) {
 		testing.expect_value(t, count, 1)
 	}
 }
+
+@(test)
+reaction_read_filters_the_target_and_the_respondent :: proc(t: ^testing.T) {
+	store: wa.State_Store
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&store, identity).kind == .None)
+	defer wa.state_store_clear(&store)
+
+	socket := wa.Socket {
+		store = &store,
+	}
+
+	storage: [256]u8
+	n, e := wa.reaction_message_encode(
+		storage[:],
+		{
+			key = {remote_jid = "123@g.us", id = "3EB0QUESTION", has_remote_jid = true, has_id = true},
+			has_key = true,
+			text = "👍",
+			has_text = true,
+		},
+	)
+	assert(e.kind == .None)
+
+	message := wa.Socket_Message {
+		group       = "123@g.us",
+		participant = "222:4@s.whatsapp.net",
+		protobuf    = storage[:n],
+	}
+
+	reaction, accepted, error := wa.socket_reaction_read(&socket, &message)
+	testing.expect(t, accepted && error.kind == .None)
+	testing.expect_value(t, reaction.text, "👍")
+	testing.expect_value(t, reaction.key.id, "3EB0QUESTION")
+
+	_, accepted, error = wa.socket_reaction_read(
+		&socket,
+		&message,
+		target_id = "3EB0QUESTION",
+		respondent = "222@s.whatsapp.net",
+	)
+	testing.expect(t, accepted && error.kind == .None)
+
+	_, accepted, error = wa.socket_reaction_read(&socket, &message, target_id = "3EB0OTHER")
+	testing.expect(t, !accepted && error.kind == .None)
+
+	_, accepted, error = wa.socket_reaction_read(&socket, &message, respondent = "333@s.whatsapp.net")
+	testing.expect(t, !accepted && error.kind == .None)
+
+	text := wa.Socket_Message {
+		participant = "222:4@s.whatsapp.net",
+		protobuf    = transmute([]u8)string("\x0a\x02hi"),
+	}
+
+	_, accepted, error = wa.socket_reaction_read(&socket, &text)
+	testing.expect(t, !accepted && error.kind == .None)
+}
