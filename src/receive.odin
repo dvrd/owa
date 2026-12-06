@@ -2860,20 +2860,28 @@ socket_acknowledge :: proc(
 	return socket_write(socket, buffer[:n])
 }
 
-// Called only for an authenticated-server receipt matching a stored group
-// message. It refreshes the requester's pairwise session and sends a fresh
-// distribution/ciphertext ONLY to that device, retaining the original ID.
+// Called for an authenticated-server retry receipt that names a stored
+// message. It refreshes the requester's pairwise session and sends the
+// message again ONLY to that device, retaining the original ID. In a group
+// the requester is the receipt's participant and gets a fresh sender key
+// distribution. In a private chat the requester is the receipt's sender;
+// this account's own devices get the DeviceSentMessage copy.
 socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_Error {
 	raw_id, _ := node_attr(receipt, "id")
 	id := strings.clone(raw_id)
 	defer delete(id)
 
-	from, _ := node_attr(receipt, "from")
+	raw_from, _ := node_attr(receipt, "from")
+	from := strings.clone(raw_from)
+	defer delete(from)
+
 	raw_participant, _ := node_attr(receipt, "participant")
 	participant := strings.clone(raw_participant)
 	defer delete(participant)
 
-	if !group_jid_valid(from) || !device_user_jid_valid(participant, true) {
+	group := group_jid_valid(from)
+	requester := participant if group else from
+	if !device_user_jid_valid(requester, true) {
 		return {}
 	}
 
@@ -2889,18 +2897,31 @@ socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_E
 	}
 	defer binary_document_destroy(&doc)
 
-	group, _ := node_attr(doc.root, "to")
-	if from != group {
-		return {kind = .Protocol_Error}
-	}
-
+	chat, _ := node_attr(doc.root, "to")
 	media_type, _ := node_attr(doc.root, "mediatype")
 	protobuf, ok := doc.root.content.([]u8)
 	if !ok {
 		return {kind = .Protocol_Error}
 	}
 
-	count_name := fmt.aprintf("out:%s|%s", id, participant)
+	own := false
+	if group {
+		if from != chat {
+			return {kind = .Protocol_Error}
+		}
+	} else {
+		if group_jid_valid(chat) {
+			return {kind = .Protocol_Error}
+		}
+
+		me := cast(string)socket.auth.account.jid[:socket.auth.account.jid_size]
+		own = socket_same_user(socket, requester, me)
+		if !own && !socket_same_user(socket, requester, chat) {
+			return {kind = .Protocol_Error}
+		}
+	}
+
+	count_name := fmt.aprintf("out:%s|%s", id, requester)
 	defer delete(count_name)
 
 	previous, counter_found := state_store_get(socket.store, .Retry_Count, count_name)
@@ -2920,12 +2941,46 @@ socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_E
 		return error
 	}
 
-	if archive_error := socket_retry_session_archive(socket, participant);
+	if archive_error := socket_retry_session_archive(socket, requester);
 	   archive_error.kind != .None {
 		return archive_error
 	}
 
-	new_id, err := socket_send_group(socket, group, protobuf, media_type, id, participant)
+	if group {
+		new_id, err := socket_send_group(socket, chat, protobuf, media_type, id, requester)
+		delete(new_id)
+
+		return err
+	}
+
+	// The document borrows the store, which the send replaces; keep copies.
+	owned_chat := strings.clone(chat)
+	defer delete(owned_chat)
+
+	payload := slice.clone(protobuf)
+	defer delete(payload)
+
+	plaintext := payload
+	if own {
+		wrapped, wrap_error := device_sent_message_encode(owned_chat, payload)
+		if wrap_error.kind != .None {
+			return wrap_error
+		}
+
+		plaintext = wrapped
+	}
+	defer if own {
+		delete(plaintext)
+	}
+
+	new_id, err := socket_send_private_device(
+		socket,
+		requester,
+		plaintext,
+		id,
+		stage_content = false,
+		extras_source = payload,
+	)
 	delete(new_id)
 
 	return err
