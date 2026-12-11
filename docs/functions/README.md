@@ -1,12 +1,12 @@
 # Function catalog
 
-This catalog covers **1,411 named functions and bound callbacks** in the WhatsApp repository. Entries follow declaration order within each file. Each links to the implementation and describes its behavior.
+This catalog covers **1,415 named functions and bound callbacks** in the WhatsApp repository. Entries follow declaration order within each file. Each links to the implementation and describes its behavior.
 
 | Area | Entries | What it covers |
 |---|---:|---|
-| [Client library](library.md) | 707 | WhatsApp connection, pairing, addressing, messages, Signal encryption, media, codecs and persistent state. |
+| [Client library](library.md) | 709 | WhatsApp connection, pairing, addressing, messages, Signal encryption, media, codecs and persistent state. |
 | [Tools](tools.md) | 132 | Release checks and upstream protocol review. |
-| [Tests and harnesses](tests.md) | 572 | Test assertions, fixtures, synthetic peers, recovery campaigns, subprocess controls and test runners. |
+| [Tests and harnesses](tests.md) | 574 | Test assertions, fixtures, synthetic peers, recovery campaigns, subprocess controls and test runners. |
 
 ## Running checks
 

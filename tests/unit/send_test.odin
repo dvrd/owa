@@ -916,7 +916,8 @@ private_native_flow_stanza_carries_the_biz_child :: proc(t: ^testing.T) {
 }
 
 // Hosted (business API) devices live on the hosted servers and take no sender
-// key distribution, so group sends leave them out; private sends keep them.
+// key distribution, so group sends leave them out; private sends address them
+// on the hosted servers.
 @(test)
 group_device_fanout_leaves_hosted_devices_out :: proc(t: ^testing.T) {
 	storage := []wa.Remote_Device {
@@ -950,7 +951,78 @@ group_device_fanout_leaves_hosted_devices_out :: proc(t: ^testing.T) {
 			testing.expect(t, !slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
 		} else {
 			testing.expect_value(t, len(devices), 3)
-			testing.expect(t, slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
+			testing.expect(t, slice.contains(devices[:], "15550001:99@hosted"))
+			testing.expect(t, !slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
 		}
+	}
+}
+
+// A hosted device is addressed on the hosted servers on the wire (AD_JID
+// domain 128 or 129), while its Signal session stays under the address
+// inbound stanzas decode to, so both directions share one session.
+@(test)
+private_fanout_addresses_hosted_devices_on_hosted_servers :: proc(t: ^testing.T) {
+	cases := [?]struct {
+		user, wire, canonical: string,
+		domain:                u8,
+	} {
+		{"15550001@s.whatsapp.net", "15550001:99@hosted", "15550001:99@s.whatsapp.net", 128},
+		{"15550001@lid", "15550001:99@hosted.lid", "15550001:99@lid", 129},
+	}
+
+	for c in cases {
+		fixture := private_text_fixture()
+		defer private_text_fixture_destroy(fixture)
+
+		buffer: [128]u8
+		jid, jid_error := wa.remote_device_jid(buffer[:], {user_jid = c.user, id = 99, is_hosted = true})
+		testing.expect_value(t, jid_error.kind, wa.Device_Error_Kind.None)
+		testing.expect_value(t, jid, c.wire)
+		address, address_error := wa.socket_signal_address(&fixture.socket, jid)
+		testing.expect_value(t, address_error.kind, wa.Socket_Error_Kind.None)
+		testing.expect_value(t, address, c.canonical)
+		delete(address)
+
+		group_partial_session_install(&fixture.store, c.canonical)
+		session_before, _ := wa.state_store_get(&fixture.store, .Session, c.canonical)
+		before := slice.clone(session_before)
+		defer delete(before)
+
+		candidate: wa.State_Store
+		defer wa.state_store_clear(&candidate)
+
+		testing.expect_value(t, wa.socket_store_clone(&candidate, &fixture.store).kind, wa.Socket_Error_Kind.None)
+		staged := wa.Socket {
+			store = &candidate,
+		}
+
+		devices := []string{jid}
+		padded := []u8{1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8}
+		part, error := wa.socket_group_participants_prepare(&fixture.socket, &staged, devices, padded, "")
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		defer wa.socket_group_participants_destroy(&part)
+
+		if error.kind != .None {
+			continue
+		}
+
+		participant, _ := wa.node_attr(part.participant_nodes[0], "jid")
+		testing.expect_value(t, participant, c.wire)
+		session_after, found := wa.state_store_get(&candidate, .Session, c.canonical)
+		testing.expect(t, found && !bytes.equal(session_after, before))
+		_, wire_keyed := wa.state_store_get(&candidate, .Session, c.wire)
+		testing.expect(t, !wire_keyed)
+		encoded: [4096]u8
+		attrs := []wa.Binary_Node_Attribute{{"jid", c.wire}}
+		size, encode_error := wa.binary_node_encode(encoded[:], {tag = "to", attrs = attrs})
+		testing.expect_value(t, encode_error.kind, wa.Binary_Node_Error_Kind.None)
+		ad_jid := []u8{u8(wa.Binary_Tag.AD_JID), c.domain, 99}
+		testing.expect(t, bytes.contains(encoded[:size], ad_jid))
+		document, decode_error := wa.binary_node_decode(encoded[:size])
+		testing.expect_value(t, decode_error.kind, wa.Binary_Node_Error_Kind.None)
+		defer wa.binary_document_destroy(&document)
+
+		inbound, _ := wa.node_attr(document.root, "jid")
+		testing.expect_value(t, inbound, c.domain == 128 ? "15550001:99@s.whatsapp.net" : "15550001:99@lid")
 	}
 }

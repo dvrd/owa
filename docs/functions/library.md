@@ -96,6 +96,7 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | Function | Behavior |
 |---|---|
 | [`device_keys_response_decode`](../../src/addressing.odin#L52) | Decode the requested device bundles and verify their signed prekey signatures before returning any bundle. |
+| [`device_keys_requested_index`](../../src/addressing.odin#L133) | Find the key request a response user answers, comparing hosted and user-server forms alike. |
 | [`device_query_response_validate`](../../src/addressing.odin#L127) | Check the requested users and correlate the reply with the original IQ. |
 | [`device_bundle_decode`](../../src/addressing.odin#L150) | Extract the identity and prekeys and verify the signed prekey signature. |
 | [`device_bundle_prekey_decode`](../../src/addressing.odin#L209) | Read an optional one-time prekey from a device bundle. |
@@ -105,7 +106,7 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [`devices_response_decode`](../../src/addressing.odin#L357) | Decode a correlated usync result into remote device entries. |
 | [`devices_response_user_validate`](../../src/addressing.odin#L424) | Validate and count one user's device list. |
 | [`devices_response_children_validate`](../../src/addressing.odin#L476) | Validate all returned users and count their device entries. |
-| [`remote_device_jid`](../../src/addressing.odin#L515) | Format the addressed device's JID in the supplied buffer. |
+| [`remote_device_jid`](../../src/addressing.odin#L515) | Format the addressed device's JID in the supplied buffer, on the hosted servers for a hosted device. |
 | [`stanza_id_valid`](../../src/addressing.odin#L548) | Check that a stanza ID contains 1–128 printable, non-space ASCII bytes. |
 | [`device_user_jid_valid`](../../src/addressing.odin#L562) | Check the user JID against the supported addressing domains. |
 | [`device_response_validate`](../../src/addressing.odin#L581) | Check the IQ sender, request ID, result type and error response. |
@@ -121,7 +122,7 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [`socket_signal_address`](../../src/addressing.odin#L994) | Resolve a JID to its Signal session address using the socket's store. |
 | [`socket_record_lid_mapping`](../../src/addressing.odin#L1002) | Persist one phone-to-LID mapping and migrate affected records atomically. |
 | [`socket_record_group_lid_mappings`](../../src/addressing.odin#L1031) | Persist mappings learned from group participants in one store commit. |
-| [`socket_signal_address_store`](../../src/addressing.odin#L1078) | Resolve a Signal address against a specified store, preserving the device ID. |
+| [`socket_signal_address_store`](../../src/addressing.odin#L1078) | Resolve a Signal address against a specified store, preserving the device ID. A hosted address resolves to its user-server form. |
 | [`socket_lid_mapping_stage`](../../src/addressing.odin#L1147) | Stage a phone-to-LID mapping in a candidate store. |
 | [`socket_lid_migrate`](../../src/addressing.odin#L1211) | Rekey affected LID records under the resolved phone address and reconcile collisions. |
 | [`socket_lid_session_pin_validate`](../../src/addressing.odin#L1259) | Check a migrated session against the pinned remote identity. |
@@ -131,6 +132,7 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [`jid_bare`](../../src/addressing.odin#L1439) | Write a user JID without its agent and device suffixes. |
 | [`jid_alias_store`](../../src/addressing.odin#L1466) | Look up the other recorded identity of a bare user JID: the LID of a phone number or the phone number of a LID. |
 | [`socket_same_user`](../../src/addressing.odin#L1490) | Report whether two JIDs name the same person on any device, under either their phone number or their recorded LID. |
+| [`jid_hosted_canonical`](../../src/addressing.odin#L1538) | Rewrite a hosted or hosted.lid JID to the user server inbound stanzas use for it. |
 | [`jid_legacy_domain_normalize`](../../src/addressing.odin#L1515) | Rewrite a bare c.us JID to s.whatsapp.net. |
 
 <a id="file-src-ascii-odin"></a>

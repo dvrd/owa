@@ -753,8 +753,9 @@ socket_send_private_devices :: proc(
 	defer delete(own_devices)
 
 	for device in devices {
+		canonical: [MAX_BARE_JID_SIZE + 16]u8
 		bare_storage: [MAX_BARE_JID_SIZE]u8
-		bare, ok := jid_bare(bare_storage[:], device)
+		bare, ok := jid_bare(bare_storage[:], jid_hosted_canonical(canonical[:], device))
 		if !ok {
 			return "", {kind = .Protocol_Error}
 		}

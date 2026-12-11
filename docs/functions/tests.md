@@ -93,6 +93,7 @@
 | [`lid_mapping_failed_save_keeps_the_store_unchanged`](../../tests/unit/addressing_test.odin#L185) | Fail persistence and verify that the live mapping stays intact. |
 
 <a id="file-tests-unit-ascii-test-odin"></a>
+| [`hosted_key_response_matches_its_request`](../../tests/unit/addressing_test.odin#L250) | Match a key response on the user server to its hosted request and keep the requested address. |
 
 ## tests/unit/ascii_test.odin
 
@@ -787,6 +788,7 @@
 
 <a id="file-tests-unit-signal-test-odin"></a>
 | [`group_device_fanout_leaves_hosted_devices_out`](../../tests/unit/send_test.odin#L921) | Leave hosted devices out of group fan-out and keep them for private sends. |
+| [`private_fanout_addresses_hosted_devices_on_hosted_servers`](../../tests/unit/send_test.odin#L964) | Address hosted devices as AD_JID 128 or 129 while keeping their Signal session under the inbound address. |
 
 ## tests/unit/signal_test.odin
 
