@@ -146,6 +146,89 @@ OWNERS := [?]Owner {
 		[]string{"tests/e2e/encrypted_recovery"},
 		"Which field number, wire type or default changes a locally consumed message?",
 	},
+	// Baileys moved into packages/ when it became a monorepo; the entries above
+	// keep recorded findings from the earlier baseline readable.
+	{
+		"baileys",
+		"packages/baileys/src/Socket/socket.ts",
+		[]string{"socket.odin", "noise_handshake.odin", "auth.odin", "pairing.odin"},
+		[]string {
+			"tests/e2e/client/socket_test.odin",
+			"tests/e2e/loopback_noise",
+			"tests/unit/auth_test.odin",
+			"tests/unit/pairing_test.odin",
+		},
+		"Does the changed socket lifecycle require a different admission, shutdown or certificate decision?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/Socket/messages-send.ts",
+		[]string{"send.odin", "signal.odin"},
+		[]string{"tests/unit/send_test.odin", "tests/e2e/encrypted_recovery"},
+		"Does the send change alter IDs, encryption envelopes or durable retry ownership?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/Socket/messages-recv.ts",
+		[]string{"receive.odin", "socket.odin", "addressing.odin"},
+		[]string{"tests/unit/receive_test.odin", "tests/unit/pairing_test.odin"},
+		"Does the receive change alter ACKs, durable completion, sender alias authority or pinned session selection?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/Utils/validate-connection.ts",
+		[]string{"pairing.odin", "noise_handshake.odin", "auth.odin", "protobuf.odin"},
+		[]string {
+			"tests/e2e/client/socket_test.odin",
+			"tests/unit/noise_certificate_test.odin",
+			"tests/unit/pairing_test.odin",
+			"tests/unit/auth_test.odin",
+		},
+		"Which connection validation predicate changed, and is the same predicate owned locally?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/Utils/noise-handler.ts",
+		[]string{"noise_handshake.odin", "binary_framing.odin", "noise_cipher.odin", "noise_certificate.odin", "socket.odin"},
+		[]string{"tests/e2e/loopback_noise", "tests/unit/noise_certificate_test.odin"},
+		"Does the Noise transcript, frame boundary or certificate authentication contract change?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/Defaults/baileys-version.json",
+		[]string{"pairing.odin", "noise_handshake.odin"},
+		[]string{"tests/unit/pairing_test.odin"},
+		"Does this advertised version require a payload change, or only a separately qualified version choice?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/WABinary/constants.ts",
+		[]string{"binary_tokens.odin", "binary_node.odin"},
+		[]string {
+			"tests/unit/binary_tokens_test.odin",
+			"tests/unit/binary_node_test.odin",
+			"tests/e2e/encrypted_recovery",
+		},
+		"Which token positions or binary framing contracts differ from the locally bound dictionary?",
+	},
+	{
+		"baileys",
+		"packages/proto/data/binary.json",
+		[]string{"binary_tokens.odin", "binary_node.odin"},
+		[]string {
+			"tests/unit/binary_tokens_test.odin",
+			"tests/unit/binary_node_test.odin",
+			"tests/e2e/encrypted_recovery",
+		},
+		"Which token positions or dictionary entries differ from the locally bound tables?",
+	},
+	{
+		"baileys",
+		"packages/proto/WAProto.proto",
+		[]string{"protobuf.odin", "receive.odin", "send.odin"},
+		[]string{"tests/e2e/encrypted_recovery", "tests/unit/protobuf_test.odin"},
+		"Which changed field numbers, wire types or defaults are consumed by the local codec?",
+	},
 }
 
 import j "core:encoding/json"
@@ -232,16 +315,20 @@ repository :: proc(source: string) -> string {
 	return ""
 }
 
+// The reviewed baseline: the reference commit the embedded manifest records.
 reference_commit :: proc(source: string) -> string {
-	if source == "baileys" {
-		return "e05b16b4aa0d7d3eb2594677e015454af1225b75"
-	}
-
-	if source == "whatsmeow" {
-		return "c88388f983b4bc43dfd0bcc2b46969fcde82d61f"
+	for value in items(get(default_manifest(), "sources")) {
+		if str(get(value, "name")) == source {
+			return str(get(value, "reference_commit"))
+		}
 	}
 
 	return ""
+}
+
+// Baileys' single-byte dictionary, before and after its monorepo move.
+dictionary_path :: proc(path: string) -> bool {
+	return path == "src/WABinary/constants.ts" || path == "packages/baileys/src/WABinary/constants.ts"
 }
 
 identifier_start :: proc(c: u8) -> bool {
@@ -868,9 +955,9 @@ approved_metadata :: proc(assessment: Value, root, path: string) -> (Value, stri
 	if !ok ||
 	   schema != 1 ||
 	   str(get(contract, "source")) != "baileys" ||
-	   str(get(contract, "path")) != "src/WABinary/constants.ts" ||
+	   !dictionary_path(str(get(contract, "path"))) ||
 	   str(get(assessment, "source")) != "baileys" ||
-	   str(get(assessment, "path")) != "src/WABinary/constants.ts" {
+	   str(get(assessment, "path")) != str(get(contract, "path")) {
 		return null(), "CONTRACT_BINDING"
 	}
 
@@ -1140,7 +1227,7 @@ assess_upstream_file_change :: proc(
 		)
 	}
 
-	if name != "baileys" || path != "src/WABinary/constants.ts" {
+	if name != "baileys" || !dictionary_path(path) {
 		return finish_change_assessment(
 			result,
 			"SPIKE",

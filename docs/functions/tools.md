@@ -72,7 +72,7 @@
 |---|---|
 | [`api_call`](../../tools/protocol_watcher/src/tracker.odin#L50) | Issue a bounded Linear API request under the scan deadline. |
 | [`manifest_read`](../../tools/protocol_watcher/src/tracker.odin#L76) | Decode and validate the monitored-source manifest. |
-| [`default_manifest`](../../tools/protocol_watcher/src/tracker.odin#L123) | Read the built-in default source manifest. |
+| [`default_manifest`](../../tools/protocol_watcher/src/tracker.odin#L133) | Read the manifest the binary embeds, which test packages may replace with a frozen baseline. |
 | [`validate_digest`](../../tools/protocol_watcher/src/tracker.odin#L129) | Check the schema and content of a monitored file digest. |
 | [`snapshot`](../../tools/protocol_watcher/src/tracker.odin#L154) | Validate the source observation and build its changed-file snapshot. |
 | [`bounded_strings`](../../tools/protocol_watcher/src/tracker.odin#L236) | Check that a sequence of text values fits the specified bounds. |
@@ -111,7 +111,8 @@
 |---|---|
 | [`owner_for`](../../tools/protocol_watcher/src/triage.odin#L208) | Look up the local implementation and tests mapped to an upstream file. |
 | [`repository`](../../tools/protocol_watcher/src/triage.odin#L217) | Resolve a configured source name to its repository. |
-| [`reference_commit`](../../tools/protocol_watcher/src/triage.odin#L224) | Return the pinned comparison commit for a source. |
+| [`reference_commit`](../../tools/protocol_watcher/src/triage.odin#L319) | Return the reviewed reference commit the embedded manifest records for a source. |
+| [`dictionary_path`](../../tools/protocol_watcher/src/triage.odin#L330) | Recognise Baileys’ single-byte dictionary file before and after its monorepo move. |
 | [`identifier_start`](../../tools/protocol_watcher/src/triage.odin#L235) | Check whether a byte can begin a source identifier. |
 | [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L238) | Check whether a byte can continue a source identifier. |
 | [`sensitive_comment`](../../tools/protocol_watcher/src/triage.odin#L241) | Recognize comments whose legal or tooling meaning affects classification. |

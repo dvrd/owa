@@ -3,13 +3,13 @@
   "sources": [
     {
       "name": "baileys", "repository": "WhiskeySockets/Baileys", "branch": "master",
-      "reference_commit": "e05b16b4aa0d7d3eb2594677e015454af1225b75",
-      "reference_scope": "Baileys 6.7.23 historical wire reference; head is not automatically compatible",
-      "paths": ["src/Socket/socket.ts", "src/Socket/messages-send.ts", "src/Socket/messages-recv.ts", "src/Utils/validate-connection.ts", "src/Utils/noise-handler.ts", "src/Defaults/baileys-version.json", "src/WABinary/constants.ts", "WAProto/WAProto.proto"]
+      "reference_commit": "4d70ac3023c87d03014a8fe3ea2c7336c50a9ebb",
+      "reference_scope": "Baileys 7.2.0 head reviewed 2026-12-11; head is not automatically compatible",
+      "paths": ["packages/baileys/src/Socket/socket.ts", "packages/baileys/src/Socket/messages-send.ts", "packages/baileys/src/Socket/messages-recv.ts", "packages/baileys/src/Utils/validate-connection.ts", "packages/baileys/src/Utils/noise-handler.ts", "packages/baileys/src/Defaults/baileys-version.json", "packages/baileys/src/WABinary/constants.ts", "packages/proto/data/binary.json", "packages/proto/WAProto.proto"]
     },
     {
       "name": "whatsmeow", "repository": "tulir/whatsmeow", "branch": "main",
-      "reference_commit": "c88388f983b4bc43dfd0bcc2b46969fcde82d61f",
+      "reference_commit": "c9d56b97bb4c442a549805dc8421e097ad3f72f5",
       "reference_scope": "Certificate oracle only; other files are comparison references, not Odin parity",
       "paths": ["client.go", "connectionevents.go", "handshake.go", "pair.go", "send.go", "retry.go", "store/clientpayload.go", "binary/token/token.go", "proto/waE2E/WAWebProtobufsE2E.proto"]
     }

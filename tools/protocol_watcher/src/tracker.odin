@@ -126,8 +126,12 @@ manifest_read :: proc(bytes: []u8) -> (manifest: Value, failure: Failure) {
 	return value, nil
 }
 
+// The manifest this binary was built with. Test packages replace it with a
+// frozen baseline so their recorded fixtures keep their reference commits.
+manifest_bytes: []u8 = #load("../sources.json")
+
 default_manifest :: proc() -> Value {
-	value, error := manifest_read(#load("../sources.json"))
+	value, error := manifest_read(manifest_bytes)
 	assert(error == nil)
 
 	return value
@@ -390,7 +394,7 @@ validate_assessment :: proc(
 
 	if reason == "ALREADY_IMPLEMENTED" &&
 	   (owner.source != "baileys" ||
-			   owner.path != "src/WABinary/constants.ts" ||
+			   !dictionary_path(owner.path) ||
 			   str(get(evidence, "local_table_matches")) != "current" ||
 			   !json_boolean_equals(get(evidence, "server_compatibility_proven"), false)) {
 		return null(), "ASSESSMENT_EVIDENCE_INVALID"
@@ -402,7 +406,7 @@ validate_assessment :: proc(
 		changes := items(get(evidence, "changes"))
 		indices := items(get(evidence, "changed_indices"))
 		if owner.source != "baileys" ||
-		   owner.path != "src/WABinary/constants.ts" ||
+		   !dictionary_path(owner.path) ||
 		   !table_ok ||
 		   table_count != 236 ||
 		   !json_boolean_equals(get(evidence, "outside_tokens_equal")) ||

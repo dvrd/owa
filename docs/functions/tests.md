@@ -506,6 +506,7 @@
 
 | Function | Behavior |
 |---|---|
+| [`pin_fixture_manifest`](../../tests/e2e/protocol_watch/integration_test.odin#L21) | Before any test, replace the embedded manifest with the baseline the fixtures were recorded against. |
 | [`observe_get`](../../tests/e2e/protocol_watch/integration_test.odin#L22) | Serve controlled upstream file versions to the watcher. |
 | [`integrated_observation`](../../tests/e2e/protocol_watch/integration_test.odin#L33) | Build an upstream observation using the controlled transport. |
 | [`integration_case`](../../tests/e2e/protocol_watch/integration_test.odin#L44) | Run one fixture change through observation and assessment. |
@@ -861,6 +862,7 @@
 
 | Function | Behavior |
 |---|---|
+| [`pin_fixture_manifest`](../../tests/unit/protocol_watcher/tracker_test.odin#L16) | Before any test, replace the embedded manifest with the baseline the fixtures were recorded against. |
 | [`inflate`](../../tests/unit/protocol_watcher/tracker_test.odin#L12) | Expand stored fixture references into test values. |
 | [`operation_name`](../../tests/unit/protocol_watcher/tracker_test.odin#L53) | Determine the operation name for a recorded API request. |
 | [`replay_call`](../../tests/unit/protocol_watcher/tracker_test.odin#L81) | Replay a recorded tracker API response and check the request. |
@@ -973,6 +975,7 @@
 | [`reviewed_contract_paths_follow_the_watcher_directory`](../../tests/unit/protocol_watcher/triage_test.odin#L281) | Check that only the owned contracts directory admits reviewed contract files. |
 
 <a id="file-tests-unit-protocol-watcher-value-test-odin"></a>
+| [`triage_shipped_manifest_paths_have_owners`](../../tests/unit/protocol_watcher/triage_test.odin#L307) | Give every path of the shipped manifest an owner and keep Baileys’ moved paths on their previous owners. |
 
 ## tests/unit/protocol_watcher/value_test.odin
 
