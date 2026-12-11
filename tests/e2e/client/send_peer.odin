@@ -42,6 +42,8 @@ Send_Peer :: struct {
 	directory, path:                               string,
 	durable, failed, fail_message:                 bool,
 	metadata_queries, device_queries, key_queries: int,
+	// Trusted-contact tokens issued to contacts. The client does not await a reply.
+	privacy_issues: int,
 	private_devices:                               int,
 	upload_requests, upload_status:                int,
 	pipe:                                          [2]posix.FD,
@@ -273,6 +275,24 @@ send_peer_iq :: proc(peer: ^Send_Peer, node: wa.Binary_Node) {
 		send_peer_enqueue(peer, {tag = "iq", attrs = attrs, content = conn})
 
 
+	case "privacy":
+		tokens := wa.node_child(node, "tokens")
+		token: ^wa.Binary_Node
+		kind: string
+		if tokens != nil {
+			token = wa.node_child(tokens^, "token")
+		}
+
+		if token != nil {
+			kind, _ = wa.node_attr(token^, "type")
+		}
+
+		if kind != "trusted_contact" {
+			peer.failed = true
+			return
+		}
+
+		peer.privacy_issues += 1
 	case:
 		peer.failed = true
 	}

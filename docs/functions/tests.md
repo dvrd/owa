@@ -702,6 +702,15 @@
 <a id="file-tests-unit-protobuf-test-odin"></a>
 | [`companion_reg_refresh_rotates_adv_secret_while_pairing`](../../tests/unit/pairing_test.odin#L1200) | Rotate the adv secret on a refresh, ack it, keep the ref, refuse a scan of the old QR and ignore it once registered. |
 
+## tests/unit/privacy_token_test.odin
+
+| Function | Behavior |
+|---|---|
+| [`privacy_token_notification`](../../tests/unit/privacy_token_test.odin#L9) | Build a privacy_token notification around token children. |
+| [`privacy_token_record`](../../tests/unit/privacy_token_test.odin#L15) | Read and decode a stored privacy-token record. |
+| [`privacy_token_notification_stores_the_contact_token`](../../tests/unit/privacy_token_test.odin#L27) | Store tokens under the sender’s LID, skip other types, keep newer tokens and send only unexpired ones. |
+| [`privacy_token_rides_on_private_sends_and_is_issued_once_per_bucket`](../../tests/unit/privacy_token_test.odin#L73) | Attach the token to a contact’s message, not to this account’s, and issue this account’s token once per bucket. |
+
 ## tests/unit/protobuf_test.odin
 
 | Function | Behavior |

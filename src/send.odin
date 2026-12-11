@@ -540,12 +540,13 @@ socket_send_private_device :: proc(
 	enc_type := "pkmsg" if kind == .Prekey else "msg"
 	enc_attrs := [3]Binary_Node_Attribute{{"v", "2"}, {"type", enc_type}, DECRYPT_FAIL_HIDE}
 
-	children := [4]Binary_Node {
+	children := [5]Binary_Node {
 		{
 			tag = "enc",
 			attrs = enc_attrs[:extras.reaction ? 3 : 2],
 			content = cipher[:written],
 		},
+		{},
 		{},
 		{},
 		{},
@@ -583,6 +584,10 @@ socket_send_private_device :: proc(
 
 	extra_nodes: Stanza_Extra_Nodes
 	count = stanza_extras_append(&extra_nodes, extras, children[:], count)
+	contact := !socket_own_user(socket, jid)
+	if contact {
+		count = privacy_token_append(socket.store, jid, children[:], count)
+	}
 
 	attrs := [3]Binary_Node_Attribute {
 		{"id", id},
@@ -633,6 +638,10 @@ socket_send_private_device :: proc(
 	success = true
 	if write_error := socket_write(socket, wire); write_error.kind != .None {
 		return id, write_error
+	}
+
+	if contact && stage_content {
+		socket_privacy_token_after_send(socket, jid)
 	}
 
 	return id, {}
@@ -891,6 +900,10 @@ socket_send_private_devices :: proc(
 
 	extra_nodes: Stanza_Extra_Nodes
 	count = stanza_extras_append(&extra_nodes, extras, children[:], count)
+	contact := !socket_own_user(socket, chat)
+	if contact {
+		count = privacy_token_append(socket.store, chat, children[:], count)
+	}
 
 	attrs := [3]Binary_Node_Attribute{{"id", id}, {"type", stanza_extras_type(extras)}, {"to", chat}}
 
@@ -930,6 +943,10 @@ socket_send_private_devices :: proc(
 	success = true
 	if write_error := socket_write(socket, wire); write_error.kind != .None {
 		return id, write_error
+	}
+
+	if contact {
+		socket_privacy_token_after_send(socket, chat)
 	}
 
 	return id, {}

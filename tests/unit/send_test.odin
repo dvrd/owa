@@ -623,6 +623,10 @@ private_text_existing_session_commits_before_it_writes :: proc(t: ^testing.T) {
 	jid := "222:1@s.whatsapp.net"
 	message_id := "private-text-1"
 	group_partial_session_install(&fixture.store, jid)
+	// This bucket's privacy token was already issued, so the send is the only write.
+	issued: [16]u8
+	record, _ := wa.privacy_token_encode(issued[:], {sender_timestamp = time.to_unix_seconds(time.now())})
+	assert(wa.state_store_set(&fixture.store, .Privacy_Token, "222@s.whatsapp.net", record).kind == .None)
 	probe := Private_Text_Probe {
 		store = &fixture.store,
 		id = message_id,

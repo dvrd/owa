@@ -55,6 +55,7 @@ an entry there fails to compile.
 | Chat history cursors | Omitted. History requests in a later upgrade start from saved outbound content or an explicit cursor until new messages arrive. |
 | Private audio | Omitted. Saved private audio messages can be loaded only from the original. |
 | Peer activity | Omitted. These last-use times exist only when `Socket_Config.peer_record_retention` is set, and the old version keeps every record forever. |
+| Privacy tokens | Omitted. The old version neither sends nor issues them. A contact's next token notification, or this account's next send, recreates them in a later upgrade. |
 
 The returned count is the number of pending profile-history records left out.
 It does not count the other omitted kinds or the dropped key hint. A count of

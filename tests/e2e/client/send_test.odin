@@ -135,6 +135,9 @@ private_send_reaches_every_device_of_the_person :: proc(t: ^testing.T) {
 	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
 	testing.expect(t, !peer.failed && peer.durable)
 	testing.expect_value(t, peer.private_devices, 2)
+	// The first send to a contact issues this account's privacy token; a
+	// resend in the same week does not.
+	testing.expect_value(t, peer.privacy_issues, 1)
 	text, decode_error := wa.text_message_decode(peer.last_plain[:peer.last_size])
 	testing.expect_value(t, decode_error, wa.Message_Error.None)
 	testing.expect_value(t, text.text, "hello both")

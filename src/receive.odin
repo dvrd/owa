@@ -51,6 +51,10 @@ socket_process_node :: proc(socket: ^Socket, node: Binary_Node) -> (Socket_Event
 			return {}, e
 		}
 
+		if e := socket_privacy_token_notification(socket, node); e.kind != .None {
+			return {}, e
+		}
+
 		// A transport ACK does not answer a call. Preserve its node for waiters.
 		if e := socket_acknowledge(socket, node); e.kind != .None {
 			return {}, e

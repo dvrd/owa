@@ -631,6 +631,22 @@ before allocating a destination. Pass the original message and buffer to
 
 <a id="file-src-protobuf-odin"></a>
 
+## src/privacy_token.odin
+
+| Function | Behavior |
+|---|---|
+| [`privacy_token_decode`](../../src/privacy_token.odin#L31) | Split a stored privacy-token record into its token time, this account’s last issuance time and the token. |
+| [`privacy_token_encode`](../../src/privacy_token.odin#L44) | Write a privacy-token record into a buffer. |
+| [`privacy_token_cutoff`](../../src/privacy_token.odin#L56) | Return the start of the oldest of the four seven-day buckets a token stays valid for. |
+| [`privacy_token_chat_eligible`](../../src/privacy_token.odin#L61) | Accept a user or LID chat that is neither the PSA account nor a bot. |
+| [`privacy_token_storage_jid`](../../src/privacy_token.odin#L83) | Name a contact’s token by its LID when the PN→LID mapping is known, otherwise by its bare JID. |
+| [`privacy_token_for_send`](../../src/privacy_token.odin#L107) | Return the contact’s unexpired token from the store, or nil. |
+| [`socket_privacy_token_notification`](../../src/privacy_token.odin#L129) | Store the trusted_contact tokens of a privacy_token notification, keeping the issuance time and any newer token. |
+| [`socket_privacy_token_issue`](../../src/privacy_token.odin#L213) | Issue this account’s token to a contact once per seven-day bucket and record when. |
+| [`socket_privacy_token_after_send`](../../src/privacy_token.odin#L275) | Issue the token after a successful send and log, rather than return, a failure. |
+| [`privacy_token_append`](../../src/privacy_token.odin#L283) | Add the contact’s unexpired token to a stanza as a tctoken child when there is room. |
+| [`socket_own_user`](../../src/privacy_token.odin#L303) | Report whether a JID names this account under its phone number or LID. |
+
 ## src/protobuf.odin
 
 | Function | Behavior |

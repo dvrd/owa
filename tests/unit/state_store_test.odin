@@ -176,7 +176,7 @@ format_key := [32]u8{0 = 14, 31 = 41}
 FORMAT_INDEX_NAME :: "abababababababababababababababababababababababababababababababab"
 
 // One valid record for each of the 21 tags, in tag order.
-format_records := [21]Format_Record {
+format_records := [22]Format_Record {
 	{0, "device", {42}},
 	{1, "group", {1}},
 	{2, "peer", {2}},
@@ -198,6 +198,7 @@ format_records := [21]Format_Record {
 	{18, "123@lid", {0, 0, 0, 0, 0, 0, 0, 9, 0, 'm'}},
 	{19, "123@lid|m", {0, 0, 0, 0, 0, 0, 0, 9, 1}},
 	{20, "s:123@lid", {0, 0, 0, 0, 0, 0, 0, 9}},
+	{21, "123@lid", {0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 8, 't'}},
 }
 
 format_image :: proc(
@@ -252,7 +253,7 @@ saved_record_tags_match_the_reviewed_format_table :: proc(t: ^testing.T) {
 	}
 
 	// Index is the on-disk tag. A new kind appends a row and a v0.2 decision.
-	reviewed := [21]Row {
+	reviewed := [22]Row {
 		{.Session, .Preserve},
 		{.Sender_Key, .Preserve},
 		{.Identity, .Preserve},
@@ -274,6 +275,7 @@ saved_record_tags_match_the_reviewed_format_table :: proc(t: ^testing.T) {
 		{.Chat_History_Cursor, .Omit},
 		{.Private_Audio, .Omit},
 		{.Peer_Activity, .Omit},
+		{.Privacy_Token, .Omit},
 	}
 
 	dispositions := wa.STATE_RECORD_V0_2_DISPOSITIONS
@@ -290,7 +292,7 @@ saved_record_tags_match_the_reviewed_format_table :: proc(t: ^testing.T) {
 	defer wa.state_store_clear(&reopened)
 
 	format_store(&store, format_records[:])
-	expected := format_image(store.identity, 22, format_records[:])
+	expected := format_image(store.identity, 23, format_records[:])
 	defer delete(expected)
 
 	actual := make([]u8, len(expected))
@@ -312,7 +314,7 @@ saved_record_tags_match_the_reviewed_format_table :: proc(t: ^testing.T) {
 saved_state_rejects_unknown_tags_and_other_format_versions :: proc(t: ^testing.T) {
 	identity := [32]u8{0 = 1}
 
-	for tag in ([]u8{21, 22, 255}) {
+	for tag in ([]u8{22, 23, 255}) {
 		image := format_image(identity, 2, {{tag, "future", {1}}})
 		defer delete(image)
 
@@ -340,7 +342,7 @@ saved_state_rejects_unknown_tags_and_other_format_versions :: proc(t: ^testing.T
 
 	format_store(&store, format_records[:1])
 	store.durable_revision = store.revision
-	store.records[0].kind = cast(wa.State_Record_Kind)21
+	store.records[0].kind = cast(wa.State_Record_Kind)22
 	_, unknown := wa.state_store_export_v0_2(&store, "unused")
 	testing.expect_value(t, unknown.kind, .Invalid_Record)
 }
@@ -388,7 +390,7 @@ rollback_export_applies_every_reviewed_disposition :: proc(t: ^testing.T) {
 	testing.expect_value(t, exported.kind, .None)
 	// Only omitted profile-history references are counted.
 	testing.expect_value(t, deferred, 2)
-	testing.expect_value(t, len(store.records), 26)
+	testing.expect_value(t, len(store.records), 27)
 	after, after_error := os.read_entire_file(original, context.allocator)
 	assert(after_error == nil)
 	defer delete(after)
