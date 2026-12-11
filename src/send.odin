@@ -2003,8 +2003,15 @@ socket_group_devices :: proc(
 
 	for start := 0; start < len(users); start += MAX_DEVICE_QUERY_USERS {
 		batch := users[start:min(start + MAX_DEVICE_QUERY_USERS, len(users))]
-		if batch_error := socket_group_devices_batch(socket, batch, &devices, me, lid, have_lid);
-		   batch_error.kind != .None {
+		if batch_error := socket_group_devices_batch(
+			socket,
+			batch,
+			&devices,
+			me,
+			lid,
+			have_lid,
+			skip_hosted = true,
+		); batch_error.kind != .None {
 			return nil, batch_error
 		}
 	}
@@ -2070,13 +2077,20 @@ socket_group_users_collect :: proc(
 	return {}
 }
 
+// Group sends leave hosted devices out, as whatsmeow does: they live on the
+// hosted servers and take no sender key distribution.
 socket_group_devices_append :: proc(
 	storage: []Remote_Device,
 	devices: ^[dynamic]string,
 	me, lid: string,
 	have_lid: bool,
+	skip_hosted := false,
 ) -> Socket_Error {
 	for device in storage {
+		if skip_hosted && device.is_hosted {
+			continue
+		}
+
 		buffer: [128]u8
 		jid, jid_err := remote_device_jid(buffer[:], device)
 
@@ -2112,6 +2126,7 @@ socket_group_devices_batch :: proc(
 	devices: ^[dynamic]string,
 	me, lid: string,
 	have_lid: bool,
+	skip_hosted := false,
 ) -> Socket_Error {
 	query_buffer, allocation := make([]u8, 65536)
 	if allocation != nil {
@@ -2154,7 +2169,7 @@ socket_group_devices_batch :: proc(
 		return {kind = .Device_Failed, device = parsed}
 	}
 
-	return socket_group_devices_append(storage[:count], devices, me, lid, have_lid)
+	return socket_group_devices_append(storage[:count], devices, me, lid, have_lid, skip_hosted)
 }
 
 pad_outbound_message :: proc(message: []u8) -> []u8 {

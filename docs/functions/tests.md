@@ -338,6 +338,9 @@
 | [`socket_certificate_nil_default_rejects_synthetic_issuer_only_chain`](../../tests/e2e/client/socket_test.odin#L175) | Leave the callback unset and verify that the default rejects the fixture’s missing leaf. |
 
 <a id="file-tests-e2e-encrypted-recovery-compatibility-odin"></a>
+| [`offline_written`](../../tests/e2e/client/socket_test.odin#L362) | Decode the only stanza written since the wire was cleared and report its offline batch count. |
+| [`socket_offline_catchup_requests_batches_until_end_marker`](../../tests/e2e/client/socket_test.odin#L386) | Request batches after the preview, after a full batch and after a quiet partial batch, and stop at the end marker. |
+| [`socket_encrypt_count_notification_uploads_prekeys_at_any_count`](../../tests/e2e/client/socket_test.odin#L457) | Send encrypt notifications with low and high counts and check that each starts a prekey upload. |
 
 ## tests/e2e/encrypted_recovery/compatibility.odin
 
@@ -703,6 +706,7 @@
 | [`writer_golden_keys`](../../tests/unit/protobuf_test.odin#L17) | Build deterministic registration key material. |
 | [`writer_expect_hex`](../../tests/unit/protobuf_test.odin#L52) | Compare encoded bytes against the expected hexadecimal output. |
 | [`writer_payload_encoders_match_retired_writer`](../../tests/unit/protobuf_test.odin#L58) | Compare registration and login bytes with the reference encoder. |
+| [`login_payload_web_subplatform_follows_desktop_identity`](../../tests/unit/protobuf_test.odin#L85) | Advertise WIN_HYBRID only for a Windows Desktop identity with full history, and WEB_BROWSER otherwise. |
 | [`writer_measure_mode_stores_nothing_and_counts_exactly`](../../tests/unit/protobuf_test.odin#L80) | Count encoded size in measurement mode and check that nothing is written. |
 | [`writer_fixed_buffer_overflow_is_sticky_and_leaves_tail_untouched`](../../tests/unit/protobuf_test.odin#L104) | Exhaust a fixed buffer and verify sticky failure and an intact tail. |
 | [`writer_rejects_invalid_utf8_and_aliasing_target`](../../tests/unit/protobuf_test.odin#L123) | Reject malformed text and input overlapping the output buffer. |
@@ -778,6 +782,7 @@
 | [`send_id_high_level_document_conflicts_fail_before_upload`](../../tests/unit/send_test.odin#L152) | Reject conflicting documents with the same ID before contacting the upload server. |
 
 <a id="file-tests-unit-signal-test-odin"></a>
+| [`group_device_fanout_leaves_hosted_devices_out`](../../tests/unit/send_test.odin#L921) | Leave hosted devices out of group fan-out and keep them for private sends. |
 
 ## tests/unit/signal_test.odin
 
@@ -931,6 +936,11 @@
 | [`tracker_wrong_v2_identity_or_foreign_repo_is_not_coverage`](../../tests/unit/protocol_watcher/tracker_test.odin#L645) | Reject v2 records with the wrong identity or repository. |
 
 <a id="file-tests-unit-protocol-watcher-triage-test-odin"></a>
+| [`baseline_finding`](../../tests/unit/protocol_watcher/tracker_test.odin#L654) | Build a machine-section finding with a chosen reference commit, kind and local targets. |
+| [`baseline_coverage`](../../tests/unit/protocol_watcher/tracker_test.odin#L676) | Encode findings as a machine section and decode its coverage. |
+| [`tracker_earlier_baseline_findings_stay_history`](../../tests/unit/protocol_watcher/tracker_test.odin#L692) | Accept findings from an earlier reference commit or a retired path without judging them by the current owner map. |
+| [`tracker_earlier_baseline_findings_keep_structure`](../../tests/unit/protocol_watcher/tracker_test.odin#L726) | Reject earlier-baseline findings with a foreign repository, a NO_ACTION kind or a malformed commit. |
+| [`tracker_current_baseline_findings_follow_owner_map`](../../tests/unit/protocol_watcher/tracker_test.odin#L747) | Keep rejecting current-baseline findings whose targets the owner map does not list. |
 
 ## tests/unit/protocol_watcher/triage_test.odin
 

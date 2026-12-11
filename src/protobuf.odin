@@ -892,15 +892,12 @@ write_common_client_payload_fields :: proc(
 	protobuf_write_uint(&agent, 10, 0) // ReleaseChannel.RELEASE, explicitly present.
 	protobuf_write_string(&agent, 11, "en")
 	protobuf_write_string(&agent, 12, config.country_code)
-	web_subplatform: u64
-	if config.sync_full_history {
-		if config.browser_os == "Mac OS" {
-			web_subplatform = 3
-		} // DARWIN
-
-		if config.browser_os == "Windows" {
-			web_subplatform = 4
-		} // WIN32
+	// Only a Desktop sub-platform asks for full history. Since about 2026-06-30
+	// the server closes a WEB user agent that advertises WIN32 (4) or DARWIN (3)
+	// with 428 before the QR, while WIN_HYBRID (5) and WEB_BROWSER (0) pair.
+	web_subplatform: u64 // WEB_BROWSER
+	if config.sync_full_history && config.browser_os == "Windows" && config.browser_name == "Desktop" {
+		web_subplatform = 5 // WIN_HYBRID
 	}
 
 	web_buffer: [2]u8

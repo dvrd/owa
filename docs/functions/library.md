@@ -910,6 +910,7 @@ Application loops can call `socket_read` or its alias `socket_receive`. Both ret
 | [`socket_receive_inner`](../../src/socket.odin#L511) | Route incoming session events through provisioning or online processing. |
 | [`socket_login_provision_start`](../../src/socket.odin#L575) | Start the post-login prekey check and record the socket's own LID. |
 | [`socket_provision`](../../src/socket.odin#L613) | Dispatch the IQ reply for the current provisioning stage. |
+| [`socket_prekey_upload_start`](../../src/socket.odin#L648) | Prepare the next prekey upload, retrying unconfirmed keys, save the store and write the upload IQ. |
 | [`socket_provision_count`](../../src/socket.odin#L628) | Handle the reported prekey count and upload keys or request activation. |
 | [`socket_provision_upload`](../../src/socket.odin#L679) | Record an accepted prekey upload and request activation. |
 | [`socket_handle_activation_response`](../../src/socket.odin#L706) | Handle the activation reply, restore messages and move the socket online. |
@@ -919,6 +920,8 @@ Application loops can call `socket_read` or its alias `socket_receive`. Both ret
 | [`socket_write`](../../src/socket.odin#L816) | Write encrypted stanza bytes under a bounded write deadline. |
 | [`socket_fail`](../../src/socket.odin#L840) | Close the socket and retain its terminal error. |
 | [`socket_read`](../../src/socket.odin#L911) | Return a queued message first or receive the next socket event. |
+| [`socket_offline_batch_request`](../../src/socket.odin#L985) | Reset the batch count and ask the server for the next offline batch of 100 stanzas. |
+| [`socket_offline_note`](../../src/socket.odin#L1007) | Count a stanza of the offline catch-up and ask for the next batch once a full batch has arrived. |
 | [`socket_control_node`](../../src/socket.odin#L951) | Handle control stanzas such as offline previews and key notifications. |
 | [`socket_poll`](../../src/socket.odin#L1011) | Check for queued or network activity within a timeout. |
 | [`socket_network_poll`](../../src/socket.odin#L1038) | Poll the transport file descriptor for readable network events. |
