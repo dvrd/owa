@@ -96,42 +96,44 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | Function | Behavior |
 |---|---|
 | [`device_keys_response_decode`](../../src/addressing.odin#L52) | Decode the requested device bundles and verify their signed prekey signatures before returning any bundle. |
-| [`device_query_response_validate`](../../src/addressing.odin#L127) | Check the requested users and correlate the reply with the original IQ. |
-| [`device_bundle_decode`](../../src/addressing.odin#L150) | Extract the identity and prekeys and verify the signed prekey signature. |
-| [`device_bundle_prekey_decode`](../../src/addressing.odin#L209) | Read an optional one-time prekey from a device bundle. |
-| [`device_read_fixed_child_bytes`](../../src/addressing.odin#L240) | Read a uniquely named child and require its bytes to have the expected length. |
-| [`devices_query_encode`](../../src/addressing.odin#L264) | Encode a user-device lookup as a usync IQ. |
-| [`devices_query_nodes_prepare`](../../src/addressing.odin#L329) | Build one usync user node for each requested JID. |
-| [`devices_response_decode`](../../src/addressing.odin#L357) | Decode a correlated usync result into remote device entries. |
-| [`devices_response_user_validate`](../../src/addressing.odin#L424) | Validate and count one user's device list. |
-| [`devices_response_children_validate`](../../src/addressing.odin#L476) | Validate all returned users and count their device entries. |
-| [`remote_device_jid`](../../src/addressing.odin#L515) | Format the addressed device's JID in the supplied buffer. |
-| [`stanza_id_valid`](../../src/addressing.odin#L548) | Check that a stanza ID contains 1–128 printable, non-space ASCII bytes. |
-| [`device_user_jid_valid`](../../src/addressing.odin#L562) | Check the user JID against the supported addressing domains. |
-| [`device_response_validate`](../../src/addressing.odin#L581) | Check the IQ sender, request ID, result type and error response. |
-| [`device_unique_child`](../../src/addressing.odin#L603) | Find a single matching child and reject duplicate matches. |
-| [`device_entry_decode`](../../src/addressing.odin#L627) | Read a device ID, key index and hosted flag from a device node. |
-| [`group_metadata_query_encode`](../../src/addressing.odin#L694) | Encode a group metadata IQ with the supplied request ID. |
-| [`group_metadata_decode`](../../src/addressing.odin#L728) | Decode group metadata and participants from the matching response. |
-| [`group_metadata_participants_copy`](../../src/addressing.odin#L804) | Copy decoded group participants into the caller's output. |
-| [`group_metadata_response_group`](../../src/addressing.odin#L817) | Validate the metadata response and select its group node. |
-| [`group_metadata_description_decode`](../../src/addressing.odin#L884) | Extract the group's description text and description ID. |
-| [`group_jid_valid`](../../src/addressing.odin#L919) | Recognize a supported group JID. |
-| [`group_participant_decode`](../../src/addressing.odin#L939) | Read the participant JID, alternate address and role. |
-| [`socket_signal_address`](../../src/addressing.odin#L994) | Resolve a JID to its Signal session address using the socket's store. |
-| [`socket_record_lid_mapping`](../../src/addressing.odin#L1002) | Persist one phone-to-LID mapping and migrate affected records atomically. |
-| [`socket_record_group_lid_mappings`](../../src/addressing.odin#L1031) | Persist mappings learned from group participants in one store commit. |
-| [`socket_signal_address_store`](../../src/addressing.odin#L1078) | Resolve a Signal address against a specified store, preserving the device ID. |
-| [`socket_lid_mapping_stage`](../../src/addressing.odin#L1147) | Stage a phone-to-LID mapping in a candidate store. |
-| [`socket_lid_migrate`](../../src/addressing.odin#L1211) | Rekey affected LID records under the resolved phone address and reconcile collisions. |
-| [`socket_lid_session_pin_validate`](../../src/addressing.odin#L1259) | Check a migrated session against the pinned remote identity. |
-| [`socket_lid_session_archive`](../../src/addressing.odin#L1290) | Decode and archive a displaced session during LID migration. |
-| [`socket_lid_record_merge`](../../src/addressing.odin#L1336) | Merge records that resolve to the same address, archiving a displaced session when necessary. |
-| [`socket_lid_record_name`](../../src/addressing.odin#L1386) | Construct the destination record name for an address migration. |
-| [`jid_bare`](../../src/addressing.odin#L1439) | Write a user JID without its agent and device suffixes. |
-| [`jid_alias_store`](../../src/addressing.odin#L1466) | Look up the other recorded identity of a bare user JID: the LID of a phone number or the phone number of a LID. |
-| [`socket_same_user`](../../src/addressing.odin#L1490) | Report whether two JIDs name the same person on any device, under either their phone number or their recorded LID. |
-| [`jid_legacy_domain_normalize`](../../src/addressing.odin#L1515) | Rewrite a bare c.us JID to s.whatsapp.net. |
+| [`device_keys_requested_index`](../../src/addressing.odin#L133) | Find the key request a response user answers, comparing hosted and user-server forms alike. |
+| [`device_query_response_validate`](../../src/addressing.odin#L144) | Check the requested users and correlate the reply with the original IQ. |
+| [`device_bundle_decode`](../../src/addressing.odin#L168) | Extract the identity and prekeys and verify the signed prekey signature. |
+| [`device_bundle_prekey_decode`](../../src/addressing.odin#L227) | Read an optional one-time prekey from a device bundle. |
+| [`device_read_fixed_child_bytes`](../../src/addressing.odin#L258) | Read a uniquely named child and require its bytes to have the expected length. |
+| [`devices_query_encode`](../../src/addressing.odin#L282) | Encode a user-device lookup as a usync IQ. |
+| [`devices_query_nodes_prepare`](../../src/addressing.odin#L347) | Build one usync user node for each requested JID. |
+| [`devices_response_decode`](../../src/addressing.odin#L375) | Decode a correlated usync result into remote device entries. |
+| [`devices_response_user_validate`](../../src/addressing.odin#L442) | Validate and count one user's device list. |
+| [`devices_response_children_validate`](../../src/addressing.odin#L494) | Validate all returned users and count their device entries. |
+| [`remote_device_jid`](../../src/addressing.odin#L533) | Format the addressed device's JID in the supplied buffer, on the hosted servers for a hosted device. |
+| [`stanza_id_valid`](../../src/addressing.odin#L565) | Check that a stanza ID contains 1–128 printable, non-space ASCII bytes. |
+| [`device_user_jid_valid`](../../src/addressing.odin#L579) | Check the user JID against the supported addressing domains. |
+| [`device_response_validate`](../../src/addressing.odin#L598) | Check the IQ sender, request ID, result type and error response. |
+| [`device_unique_child`](../../src/addressing.odin#L620) | Find a single matching child and reject duplicate matches. |
+| [`device_entry_decode`](../../src/addressing.odin#L644) | Read a device ID, key index and hosted flag from a device node. |
+| [`group_metadata_query_encode`](../../src/addressing.odin#L711) | Encode a group metadata IQ with the supplied request ID. |
+| [`group_metadata_decode`](../../src/addressing.odin#L745) | Decode group metadata and participants from the matching response. |
+| [`group_metadata_participants_copy`](../../src/addressing.odin#L821) | Copy decoded group participants into the caller's output. |
+| [`group_metadata_response_group`](../../src/addressing.odin#L834) | Validate the metadata response and select its group node. |
+| [`group_metadata_description_decode`](../../src/addressing.odin#L901) | Extract the group's description text and description ID. |
+| [`group_jid_valid`](../../src/addressing.odin#L936) | Recognize a supported group JID. |
+| [`group_participant_decode`](../../src/addressing.odin#L956) | Read the participant JID, alternate address and role. |
+| [`socket_signal_address`](../../src/addressing.odin#L1011) | Resolve a JID to its Signal session address using the socket's store. |
+| [`socket_record_lid_mapping`](../../src/addressing.odin#L1019) | Persist one phone-to-LID mapping and migrate affected records atomically. |
+| [`socket_record_group_lid_mappings`](../../src/addressing.odin#L1048) | Persist mappings learned from group participants in one store commit. |
+| [`socket_signal_address_store`](../../src/addressing.odin#L1095) | Resolve a Signal address against a specified store, preserving the device ID. A hosted address resolves to its user-server form. |
+| [`socket_lid_mapping_stage`](../../src/addressing.odin#L1166) | Stage a phone-to-LID mapping in a candidate store. |
+| [`socket_lid_migrate`](../../src/addressing.odin#L1230) | Rekey affected LID records under the resolved phone address and reconcile collisions. |
+| [`socket_lid_session_pin_validate`](../../src/addressing.odin#L1278) | Check a migrated session against the pinned remote identity. |
+| [`socket_lid_session_archive`](../../src/addressing.odin#L1309) | Decode and archive a displaced session during LID migration. |
+| [`socket_lid_record_merge`](../../src/addressing.odin#L1355) | Merge records that resolve to the same address, archiving a displaced session when necessary. |
+| [`socket_lid_record_name`](../../src/addressing.odin#L1405) | Construct the destination record name for an address migration. |
+| [`jid_bare`](../../src/addressing.odin#L1458) | Write a user JID without its agent and device suffixes. |
+| [`jid_alias_store`](../../src/addressing.odin#L1485) | Look up the other recorded identity of a bare user JID: the LID of a phone number or the phone number of a LID. |
+| [`socket_same_user`](../../src/addressing.odin#L1509) | Report whether two JIDs name the same person on any device, under either their phone number or their recorded LID. |
+| [`jid_hosted_canonical`](../../src/addressing.odin#L1538) | Rewrite a hosted or hosted.lid JID to the user server inbound stanzas use for it. |
+| [`jid_legacy_domain_normalize`](../../src/addressing.odin#L1563) | Rewrite a bare c.us JID to s.whatsapp.net. |
 
 <a id="file-src-ascii-odin"></a>
 
@@ -152,46 +154,46 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | Function | Behavior |
 |---|---|
 | [`device_credentials_generate`](../../src/auth.odin#L47) | Generate the device identity, Noise credentials and signed prekey. |
-| [`device_credentials_validate`](../../src/auth.odin#L78) | Validate the device key pairs and signed prekey signature. |
-| [`device_credentials_clear`](../../src/auth.odin#L136) | Erase device credentials from memory. |
-| [`device_private_generate`](../../src/auth.odin#L142) | Generate and clamp a private device scalar. |
-| [`device_private_valid`](../../src/auth.odin#L148) | Check that the private scalar is nonzero and correctly clamped. |
-| [`auth_state_clear`](../../src/auth.odin#L187) | Erase the authentication state. |
-| [`auth_state_validate`](../../src/auth.odin#L193) | Validate device credentials and any paired account. |
-| [`auth_state_encode`](../../src/auth.odin#L220) | Serialize validated authentication state with its integrity digest. |
-| [`auth_account_encode`](../../src/auth.odin#L283) | Write paired-account fields to the authentication snapshot. |
-| [`auth_state_decode`](../../src/auth.odin#L310) | Decode and validate credentials and account data before installing them. |
-| [`auth_state_header_validate`](../../src/auth.odin#L376) | Check the authentication snapshot header, length and digest. |
-| [`auth_account_decode`](../../src/auth.odin#L402) | Read the paired-account portion of an authentication snapshot. |
-| [`auth_state_save`](../../src/auth.odin#L468) | Persist encoded authentication state with a durable write. |
-| [`auth_state_load`](../../src/auth.odin#L493) | Read a bounded authentication file and decode its state. |
-| [`prekey_store_init`](../../src/auth.odin#L601) | Initialize the prekey store for a validated device identity. |
-| [`prekey_store_clear`](../../src/auth.odin#L630) | Erase stored prekeys and their metadata. |
-| [`prekey_store_get`](../../src/auth.odin#L636) | Look up a stored one-time prekey by ID. |
-| [`prekey_store_generate`](../../src/auth.odin#L650) | Check capacity and append newly generated prekeys. |
-| [`prekey_upload_prepare`](../../src/auth.odin#L667) | Prepare a batch of prekeys and bind it to an upload request. |
-| [`prekey_upload_retry`](../../src/auth.odin#L727) | Bind the pending prekey batch to a new request for retry. |
-| [`prekey_upload_encode`](../../src/auth.odin#L751) | Encode the pending public prekeys in an upload IQ. |
-| [`prekey_upload_nodes_prepare`](../../src/auth.odin#L804) | Build the per-key child nodes for a prekey upload. |
-| [`prekey_upload_validate`](../../src/auth.odin#L832) | Check the pending batch and verify its owner before encoding. |
-| [`prekey_upload_handle_response`](../../src/auth.odin#L855) | Apply the matching upload response to the pending batch. |
-| [`prekey_count_query_encode`](../../src/auth.odin#L892) | Encode an IQ asking how many prekeys remain on the server. |
-| [`decode_prekey_count_response`](../../src/auth.odin#L914) | Parse the prekey count from a matching server response. |
-| [`prekey_store_encode`](../../src/auth.odin#L961) | Serialize the prekey store and append its integrity digest. |
-| [`prekey_store_decode`](../../src/auth.odin#L1005) | Decode a prekey snapshot and verify its keys and owner. |
-| [`prekey_store_header_validate`](../../src/auth.odin#L1073) | Check a serialized prekey store's header and digest. |
-| [`prekey_store_save`](../../src/auth.odin#L1096) | Serialize and durably persist the prekey store. |
-| [`prekey_store_load`](../../src/auth.odin#L1127) | Read and validate a bounded prekey snapshot for this device. |
-| [`prekey_store_validate`](../../src/auth.odin#L1160) | Validate the store's counters, pending request and key records. |
-| [`prekey_store_keys_validate`](../../src/auth.odin#L1204) | Check each stored prekey and its derived public key. |
-| [`prekey_owner_validate`](../../src/auth.odin#L1257) | Check that device credentials match the store's recorded owner. |
-| [`prekey_generation_validate`](../../src/auth.odin#L1271) | Check the requested batch size, ID range and available space. |
-| [`prekey_generate_append`](../../src/auth.odin#L1295) | Generate key pairs and append them with sequential IDs. |
-| [`prekey_request_id_valid`](../../src/auth.odin#L1309) | Check the permitted length and bytes of a prekey request ID. |
-| [`prekey_set_request_id`](../../src/auth.odin#L1323) | Replace the pending request ID, clearing the previous bytes. |
-| [`prekey_response_validate`](../../src/auth.odin#L1331) | Validate the ID, sender and outcome of a prekey IQ response. |
-| [`encode_prekey_id_u24`](../../src/auth.odin#L1376) | Encode a prekey ID as three big-endian bytes. |
-| [`prekey_store_remove_consumed`](../../src/auth.odin#L1382) | Erase a consumed one-time prekey and remove its entry. |
+| [`device_credentials_validate`](../../src/auth.odin#L83) | Validate the device key pairs and signed prekey signature. |
+| [`device_credentials_clear`](../../src/auth.odin#L142) | Erase device credentials from memory. |
+| [`device_private_generate`](../../src/auth.odin#L148) | Generate and clamp a private device scalar. |
+| [`device_private_valid`](../../src/auth.odin#L154) | Check that the private scalar is nonzero and correctly clamped. |
+| [`auth_state_clear`](../../src/auth.odin#L197) | Erase the authentication state. |
+| [`auth_state_validate`](../../src/auth.odin#L203) | Validate device credentials and any paired account. |
+| [`auth_state_encode`](../../src/auth.odin#L230) | Serialize validated authentication state with its integrity digest. |
+| [`auth_account_encode`](../../src/auth.odin#L294) | Write paired-account fields to the authentication snapshot. |
+| [`auth_state_decode`](../../src/auth.odin#L321) | Decode and validate credentials and account data before installing them. |
+| [`auth_state_header_validate`](../../src/auth.odin#L389) | Check the authentication snapshot header, length and digest. |
+| [`auth_account_decode`](../../src/auth.odin#L416) | Read the paired-account portion of an authentication snapshot. |
+| [`auth_state_save`](../../src/auth.odin#L494) | Persist encoded authentication state with a durable write. |
+| [`auth_state_load`](../../src/auth.odin#L521) | Read a bounded authentication file and decode its state. |
+| [`prekey_store_init`](../../src/auth.odin#L635) | Initialize the prekey store for a validated device identity. |
+| [`prekey_store_clear`](../../src/auth.odin#L664) | Erase stored prekeys and their metadata. |
+| [`prekey_store_get`](../../src/auth.odin#L670) | Look up a stored one-time prekey by ID. |
+| [`prekey_store_generate`](../../src/auth.odin#L684) | Check capacity and append newly generated prekeys. |
+| [`prekey_upload_prepare`](../../src/auth.odin#L701) | Prepare a batch of prekeys and bind it to an upload request. |
+| [`prekey_upload_retry`](../../src/auth.odin#L763) | Bind the pending prekey batch to a new request for retry. |
+| [`prekey_upload_encode`](../../src/auth.odin#L787) | Encode the pending public prekeys in an upload IQ. |
+| [`prekey_upload_nodes_prepare`](../../src/auth.odin#L848) | Build the per-key child nodes for a prekey upload. |
+| [`prekey_upload_validate`](../../src/auth.odin#L877) | Check the pending batch and verify its owner before encoding. |
+| [`prekey_upload_handle_response`](../../src/auth.odin#L903) | Apply the matching upload response to the pending batch. |
+| [`prekey_count_query_encode`](../../src/auth.odin#L943) | Encode an IQ asking how many prekeys remain on the server. |
+| [`decode_prekey_count_response`](../../src/auth.odin#L966) | Parse the prekey count from a matching server response. |
+| [`prekey_store_encode`](../../src/auth.odin#L1019) | Serialize the prekey store and append its integrity digest. |
+| [`prekey_store_decode`](../../src/auth.odin#L1064) | Decode a prekey snapshot and verify its keys and owner. |
+| [`prekey_store_header_validate`](../../src/auth.odin#L1140) | Check a serialized prekey store's header and digest. |
+| [`prekey_store_save`](../../src/auth.odin#L1163) | Serialize and durably persist the prekey store. |
+| [`prekey_store_load`](../../src/auth.odin#L1196) | Read and validate a bounded prekey snapshot for this device. |
+| [`prekey_store_validate`](../../src/auth.odin#L1235) | Validate the store's counters, pending request and key records. |
+| [`prekey_store_keys_validate`](../../src/auth.odin#L1281) | Check each stored prekey and its derived public key. |
+| [`prekey_owner_validate`](../../src/auth.odin#L1338) | Check that device credentials match the store's recorded owner. |
+| [`prekey_generation_validate`](../../src/auth.odin#L1355) | Check the requested batch size, ID range and available space. |
+| [`prekey_generate_append`](../../src/auth.odin#L1379) | Generate key pairs and append them with sequential IDs. |
+| [`prekey_request_id_valid`](../../src/auth.odin#L1393) | Check the permitted length and bytes of a prekey request ID. |
+| [`prekey_set_request_id`](../../src/auth.odin#L1407) | Replace the pending request ID, clearing the previous bytes. |
+| [`prekey_response_validate`](../../src/auth.odin#L1415) | Validate the ID, sender and outcome of a prekey IQ response. |
+| [`encode_prekey_id_u24`](../../src/auth.odin#L1460) | Encode a prekey ID as three big-endian bytes. |
+| [`prekey_store_remove_consumed`](../../src/auth.odin#L1466) | Erase a consumed one-time prekey and remove its entry. |
 
 <a id="file-src-binary-node-odin"></a>
 
@@ -199,41 +201,41 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 
 | Function | Behavior |
 |---|---|
-| [`binary_document_destroy`](../../src/binary_node.odin#L78) | Release the decoded tree, its payload and document allocations. |
-| [`binary_node_encode`](../../src/binary_node.odin#L94) | Encode an uncompressed binary node into the supplied buffer. |
-| [`binary_node_decode`](../../src/binary_node.odin#L133) | Decode a binary stanza into an owning document. |
-| [`binary_document_decompress`](../../src/binary_node.odin#L168) | Inflate a compressed stanza within the document's size limit. |
-| [`binary_document_payload_copy`](../../src/binary_node.odin#L202) | Copy or decompress the stanza payload according to its flags. |
-| [`binary_document_tree_decode`](../../src/binary_node.odin#L225) | Build the document's node tree with an arena allocator. |
-| [`node_attr`](../../src/binary_node.odin#L260) | Look up an attribute by key and report whether it exists. |
-| [`node_child`](../../src/binary_node.odin#L270) | Find a child node with the requested tag. |
-| [`binary_write_byte`](../../src/binary_node.odin#L290) | Write one byte and advance the binary writer. |
-| [`binary_write_bytes`](../../src/binary_node.odin#L310) | Append bytes while checking capacity and overlap. |
-| [`binary_write_integer`](../../src/binary_node.odin#L338) | Write a fixed-width big-endian integer. |
-| [`binary_write_list`](../../src/binary_node.odin#L349) | Write a list header sized for its element count. |
-| [`binary_write_length`](../../src/binary_node.odin#L365) | Choose and write the binary length tag and length bytes. |
-| [`binary_write_node`](../../src/binary_node.odin#L378) | Write the tag, attributes and content of a node recursively. |
-| [`binary_write_node_validate`](../../src/binary_node.odin#L417) | Check node shape, limits and depth before writing. |
-| [`binary_write_string`](../../src/binary_node.odin#L472) | Choose a wire representation for text, tokens and JIDs. |
-| [`binary_write_token`](../../src/binary_node.odin#L517) | Encode text using its single- or double-byte dictionary entry. |
-| [`binary_write_packed_string`](../../src/binary_node.odin#L540) | Pack eligible digits or hex characters into nibbles. |
-| [`binary_write_jid`](../../src/binary_node.odin#L591) | Encode the user, server and optional device portions of a JID. |
-| [`binary_pack_char`](../../src/binary_node.odin#L643) | Map a packed-string character to its four-bit value. |
-| [`binary_read_bytes`](../../src/binary_node.odin#L666) | Take a bounded slice and advance the binary reader. |
-| [`binary_read_byte`](../../src/binary_node.odin#L686) | Consume one byte from the binary reader. |
-| [`binary_read_integer`](../../src/binary_node.odin#L695) | Read a fixed-width big-endian integer. |
-| [`binary_read_length`](../../src/binary_node.odin#L703) | Decode a binary payload length from its tag. |
-| [`binary_read_list_size`](../../src/binary_node.odin#L722) | Read the number of entries in a binary list. |
-| [`binary_read_node`](../../src/binary_node.odin#L741) | Decode a node's tag, attributes and optional content recursively. |
-| [`binary_read_attribute_keys_validate`](../../src/binary_node.odin#L805) | Check a decoded attribute list for duplicate keys. |
-| [`binary_read_attributes`](../../src/binary_node.odin#L837) | Read and validate a node's key/value attribute pairs. |
-| [`binary_read_content`](../../src/binary_node.odin#L875) | Decode child nodes, bytes or text according to the content tag. |
-| [`binary_read_string`](../../src/binary_node.odin#L941) | Resolve a wire string from tokens, packed bytes, JIDs or raw text. |
-| [`binary_read_device_jid`](../../src/binary_node.odin#L998) | Decode a device-addressed JID from its wire fields. |
-| [`binary_unpack_bytes`](../../src/binary_node.odin#L1010) | Expand packed nibbles into output characters. |
-| [`binary_read_packed_string`](../../src/binary_node.odin#L1048) | Read the packed string length and unpack its characters. |
-| [`binary_read_jid_pair`](../../src/binary_node.odin#L1088) | Read a user/server JID pair and join its components. |
-| [`binary_reader_join_jid`](../../src/binary_node.odin#L1107) | Format decoded JID components into document-owned storage. |
+| [`binary_document_destroy`](../../src/binary_node.odin#L82) | Release the decoded tree, its payload and document allocations. |
+| [`binary_node_encode`](../../src/binary_node.odin#L98) | Encode an uncompressed binary node into the supplied buffer. |
+| [`binary_node_decode`](../../src/binary_node.odin#L139) | Decode a binary stanza into an owning document. |
+| [`binary_document_decompress`](../../src/binary_node.odin#L176) | Inflate a compressed stanza within the document's size limit. |
+| [`binary_document_payload_copy`](../../src/binary_node.odin#L210) | Copy or decompress the stanza payload according to its flags. |
+| [`binary_document_tree_decode`](../../src/binary_node.odin#L233) | Build the document's node tree with an arena allocator. |
+| [`node_attr`](../../src/binary_node.odin#L268) | Look up an attribute by key and report whether it exists. |
+| [`node_child`](../../src/binary_node.odin#L278) | Find a child node with the requested tag. |
+| [`binary_write_byte`](../../src/binary_node.odin#L298) | Write one byte and advance the binary writer. |
+| [`binary_write_bytes`](../../src/binary_node.odin#L318) | Append bytes while checking capacity and overlap. |
+| [`binary_write_integer`](../../src/binary_node.odin#L346) | Write a fixed-width big-endian integer. |
+| [`binary_write_list`](../../src/binary_node.odin#L358) | Write a list header sized for its element count. |
+| [`binary_write_length`](../../src/binary_node.odin#L374) | Choose and write the binary length tag and length bytes. |
+| [`binary_write_node`](../../src/binary_node.odin#L387) | Write the tag, attributes and content of a node recursively. |
+| [`binary_write_node_validate`](../../src/binary_node.odin#L426) | Check node shape, limits and depth before writing. |
+| [`binary_write_string`](../../src/binary_node.odin#L481) | Choose a wire representation for text, tokens and JIDs. |
+| [`binary_write_token`](../../src/binary_node.odin#L527) | Encode text using its single- or double-byte dictionary entry. |
+| [`binary_write_packed_string`](../../src/binary_node.odin#L551) | Pack eligible digits or hex characters into nibbles. |
+| [`binary_write_jid`](../../src/binary_node.odin#L602) | Encode the user, server and optional device portions of a JID. |
+| [`binary_pack_char`](../../src/binary_node.odin#L659) | Map a packed-string character to its four-bit value. |
+| [`binary_read_bytes`](../../src/binary_node.odin#L682) | Take a bounded slice and advance the binary reader. |
+| [`binary_read_byte`](../../src/binary_node.odin#L702) | Consume one byte from the binary reader. |
+| [`binary_read_integer`](../../src/binary_node.odin#L711) | Read a fixed-width big-endian integer. |
+| [`binary_read_length`](../../src/binary_node.odin#L719) | Decode a binary payload length from its tag. |
+| [`binary_read_list_size`](../../src/binary_node.odin#L738) | Read the number of entries in a binary list. |
+| [`binary_read_node`](../../src/binary_node.odin#L757) | Decode a node's tag, attributes and optional content recursively. |
+| [`binary_read_attribute_keys_validate`](../../src/binary_node.odin#L822) | Check a decoded attribute list for duplicate keys. |
+| [`binary_read_attributes`](../../src/binary_node.odin#L855) | Read and validate a node's key/value attribute pairs. |
+| [`binary_read_content`](../../src/binary_node.odin#L893) | Decode child nodes, bytes or text according to the content tag. |
+| [`binary_read_string`](../../src/binary_node.odin#L959) | Resolve a wire string from tokens, packed bytes, JIDs or raw text. |
+| [`binary_read_device_jid`](../../src/binary_node.odin#L1018) | Decode a device-addressed JID from its wire fields. |
+| [`binary_unpack_bytes`](../../src/binary_node.odin#L1030) | Expand packed nibbles into output characters. |
+| [`binary_read_packed_string`](../../src/binary_node.odin#L1068) | Read the packed string length and unpack its characters. |
+| [`binary_read_jid_pair`](../../src/binary_node.odin#L1108) | Read a user/server JID pair and join its components. |
+| [`binary_reader_join_jid`](../../src/binary_node.odin#L1127) | Format decoded JID components into document-owned storage. |
 
 <a id="file-src-chat-history-odin"></a>
 
@@ -250,8 +252,8 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [`decode_chat_history_message`](../../src/chat_history.odin#L253) | Read a historical message key and body and preserve its original direction and timestamp. |
 | [`decode_chat_history_chunk`](../../src/chat_history.odin#L299) | Validate the selected conversation and collect distinct messages within the page limits. |
 | [`socket_fetch_chat_history`](../../src/chat_history.odin#L387) | Request a private conversation page from the primary phone and return owned messages. |
-| [`socket_fetch_recent_chat_history`](../../src/chat_history.odin#L408) | Request INITIAL_REVERSE_HISTORY even when the store has an older reference. |
-| [`socket_fetch_private_message_by_id`](../../src/chat_history.odin#L605) | Ask our own primary for an incoming private message by its original key. |
+| [`socket_fetch_recent_chat_history`](../../src/chat_history.odin#L411) | Request INITIAL_REVERSE_HISTORY even when the store has an older reference. |
+| [`socket_fetch_private_message_by_id`](../../src/chat_history.odin#L620) | Ask our own primary for an incoming private message by its original key. |
 
 <a id="file-src-binary-framing-odin"></a>
 
@@ -259,23 +261,23 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 
 | Function | Behavior |
 |---|---|
-| [`frame_encode_len`](../../src/binary_framing.odin#L20) | Encode a frame length in the three-byte WhatsApp header. |
-| [`frame_decode_len`](../../src/binary_framing.odin#L36) | Decode the three-byte big-endian frame length. |
-| [`frame_encode`](../../src/binary_framing.odin#L40) | Write a length-prefixed frame. |
-| [`frame_decode`](../../src/binary_framing.odin#L58) | Read a complete length-prefixed frame from buffered bytes. |
-| [`frame_reader_feed`](../../src/binary_framing.odin#L82) | Append received bytes to the bounded frame reader. |
-| [`frame_reader_peek`](../../src/binary_framing.odin#L96) | Inspect the next frame without advancing the reader. |
-| [`frame_reader_consume`](../../src/binary_framing.odin#L106) | Discard consumed bytes and retain the unread suffix. |
-| [`frame_transport_init`](../../src/binary_framing.odin#L170) | Initialize framed transport around the supplied WebSocket. |
-| [`frame_transport_send`](../../src/binary_framing.odin#L207) | Frame the payload and send it as a binary WebSocket message. |
-| [`frame_transport_receive`](../../src/binary_framing.odin#L267) | Assemble and deliver the next complete WhatsApp frame. |
-| [`frame_transport_header_receive`](../../src/binary_framing.odin#L326) | Collect the frame header and allocate space for its payload. |
-| [`frame_transport_clear`](../../src/binary_framing.odin#L357) | Release the transport's pending buffers and reset its state. |
-| [`frame_transport_validate`](../../src/binary_framing.odin#L367) | Check whether the transport is initialized and usable. |
-| [`frame_transport_next_message`](../../src/binary_framing.odin#L383) | Read the next binary WebSocket message into the transport. |
-| [`frame_transport_read_fail`](../../src/binary_framing.odin#L408) | Translate a WebSocket read failure into a frame transport error. |
-| [`frame_transport_deliver`](../../src/binary_framing.odin#L428) | Copy a completed frame into the caller's destination. |
-| [`frame_transport_fail`](../../src/binary_framing.odin#L450) | Record a terminal frame transport failure. |
+| [`frame_encode_len`](../../src/binary_framing.odin#L21) | Encode a frame length in the three-byte WhatsApp header. |
+| [`frame_decode_len`](../../src/binary_framing.odin#L37) | Decode the three-byte big-endian frame length. |
+| [`frame_encode`](../../src/binary_framing.odin#L41) | Write a length-prefixed frame. |
+| [`frame_decode`](../../src/binary_framing.odin#L59) | Read a complete length-prefixed frame from buffered bytes. |
+| [`frame_reader_feed`](../../src/binary_framing.odin#L83) | Append received bytes to the bounded frame reader. |
+| [`frame_reader_peek`](../../src/binary_framing.odin#L97) | Inspect the next frame without advancing the reader. |
+| [`frame_reader_consume`](../../src/binary_framing.odin#L107) | Discard consumed bytes and retain the unread suffix. |
+| [`frame_transport_init`](../../src/binary_framing.odin#L171) | Initialize framed transport around the supplied WebSocket. |
+| [`frame_transport_send`](../../src/binary_framing.odin#L208) | Frame the payload and send it as a binary WebSocket message. |
+| [`frame_transport_receive`](../../src/binary_framing.odin#L268) | Assemble and deliver the next complete WhatsApp frame. |
+| [`frame_transport_header_receive`](../../src/binary_framing.odin#L356) | Collect the frame header and allocate space for its payload. |
+| [`frame_transport_clear`](../../src/binary_framing.odin#L387) | Release the transport's pending buffers and reset its state. |
+| [`frame_transport_validate`](../../src/binary_framing.odin#L397) | Check whether the transport is initialized and usable. |
+| [`frame_transport_next_message`](../../src/binary_framing.odin#L413) | Read the next binary WebSocket message into the transport. |
+| [`frame_transport_read_fail`](../../src/binary_framing.odin#L438) | Translate a WebSocket read failure into a frame transport error. |
+| [`frame_transport_deliver`](../../src/binary_framing.odin#L458) | Copy a completed frame into the caller's destination. |
+| [`frame_transport_fail`](../../src/binary_framing.odin#L480) | Record a terminal frame transport failure. |
 
 <a id="file-src-message-connection-odin"></a>
 
@@ -283,8 +285,8 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 
 | Function | Behavior |
 |---|---|
-| [`message_connection_open`](../../src/message_connection.odin#L109) | Open a Surf WebSocket session and expose whole binary messages to owa. |
-| [`message_connection_close`](../../src/message_connection.odin#L215) | Close the session and wait for its pending callbacks. |
+| [`message_connection_open`](../../src/message_connection.odin#L128) | Open a Surf WebSocket session and expose whole binary messages to owa. |
+| [`message_connection_close`](../../src/message_connection.odin#L245) | Close the session and wait for its pending callbacks. |
 
 <a id="file-src-noise-certificate-odin"></a>
 
@@ -321,25 +323,25 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 
 | Function | Behavior |
 |---|---|
-| [`noise_credentials_generate`](../../src/noise_handshake.odin#L81) | Generate a fresh static Noise credential for a client. |
-| [`client_init`](../../src/noise_handshake.odin#L91) | Bind credentials and an upgraded WebSocket to a new Noise client. |
-| [`client_handshake`](../../src/noise_handshake.odin#L149) | Complete the WhatsApp handshake and install transport keys. |
-| [`client_handshake_hello_send`](../../src/noise_handshake.odin#L203) | Encode and send ClientHello with the client's ephemeral public key. |
-| [`client_handshake_server_read`](../../src/noise_handshake.odin#L218) | Receive and decode the ServerHello frame. |
-| [`client_noise_mix_dh`](../../src/noise_handshake.odin#L256) | Mix an X25519 shared secret into the handshake chaining key. |
-| [`client_handshake_server_static_decrypt`](../../src/noise_handshake.odin#L273) | Decrypt the server's static key and mix the next handshake secret. |
-| [`client_decrypt_and_verify_server_certificate`](../../src/noise_handshake.odin#L294) | Decrypt the server's certificate payload and invoke the configured verifier. |
-| [`client_handshake_static_send_prepare`](../../src/noise_handshake.odin#L325) | Encrypt the client's static key and mix its handshake secret. |
-| [`client_handshake_finish_send`](../../src/noise_handshake.odin#L338) | Frame and send the encoded ClientFinish. |
-| [`client_handshake_payload_send`](../../src/noise_handshake.odin#L361) | Encrypt the client payload and send it in ClientFinish. |
-| [`client_handshake_exchange`](../../src/noise_handshake.odin#L383) | Sequence ClientHello, server authentication and ClientFinish. |
-| [`client_close`](../../src/noise_handshake.odin#L427) | Release transport buffers, erase secrets and close the WebSocket. |
-| [`client_fail`](../../src/noise_handshake.odin#L448) | Record the terminal client error, erase keys and close the transport. |
-| [`client_secret_keys_clear`](../../src/noise_handshake.odin#L459) | Zero the static and ephemeral client private keys. |
-| [`client_finish_wire_size`](../../src/noise_handshake.odin#L464) | Calculate the encoded size of ClientFinish before sending. |
-| [`client_write`](../../src/noise_handshake.odin#L477) | Encrypt and send one application payload on an established client. |
-| [`client_read`](../../src/noise_handshake.odin#L519) | Receive and authenticate one encrypted application payload. |
-| [`client_encrypted_frame_receive`](../../src/noise_handshake.odin#L562) | Read an encrypted transport frame and validate its size. |
+| [`noise_credentials_generate`](../../src/noise_handshake.odin#L82) | Generate a fresh static Noise credential for a client. |
+| [`client_init`](../../src/noise_handshake.odin#L92) | Bind credentials and an upgraded WebSocket to a new Noise client. |
+| [`client_handshake`](../../src/noise_handshake.odin#L150) | Complete the WhatsApp handshake and install transport keys. |
+| [`client_handshake_hello_send`](../../src/noise_handshake.odin#L204) | Encode and send ClientHello with the client's ephemeral public key. |
+| [`client_handshake_server_read`](../../src/noise_handshake.odin#L219) | Receive and decode the ServerHello frame. |
+| [`client_noise_mix_dh`](../../src/noise_handshake.odin#L257) | Mix an X25519 shared secret into the handshake chaining key. |
+| [`client_handshake_server_static_decrypt`](../../src/noise_handshake.odin#L274) | Decrypt the server's static key and mix the next handshake secret. |
+| [`client_decrypt_and_verify_server_certificate`](../../src/noise_handshake.odin#L295) | Decrypt the server's certificate payload and invoke the configured verifier. |
+| [`client_handshake_static_send_prepare`](../../src/noise_handshake.odin#L326) | Encrypt the client's static key and mix its handshake secret. |
+| [`client_handshake_finish_send`](../../src/noise_handshake.odin#L339) | Frame and send the encoded ClientFinish. |
+| [`client_handshake_payload_send`](../../src/noise_handshake.odin#L362) | Encrypt the client payload and send it in ClientFinish. |
+| [`client_handshake_exchange`](../../src/noise_handshake.odin#L384) | Sequence ClientHello, server authentication and ClientFinish. |
+| [`client_close`](../../src/noise_handshake.odin#L428) | Release transport buffers, erase secrets and close the WebSocket. |
+| [`client_fail`](../../src/noise_handshake.odin#L449) | Record the terminal client error, erase keys and close the transport. |
+| [`client_secret_keys_clear`](../../src/noise_handshake.odin#L460) | Zero the static and ephemeral client private keys. |
+| [`client_finish_wire_size`](../../src/noise_handshake.odin#L465) | Calculate the encoded size of ClientFinish before sending. |
+| [`client_write`](../../src/noise_handshake.odin#L478) | Encrypt and send one application payload on an established client. |
+| [`client_read`](../../src/noise_handshake.odin#L520) | Receive and authenticate one encrypted application payload. |
+| [`client_encrypted_frame_receive`](../../src/noise_handshake.odin#L563) | Read an encrypted transport frame and validate its size. |
 
 <a id="file-src-signal-curve25519-odin"></a>
 
@@ -359,29 +361,29 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | Function | Behavior |
 |---|---|
 | [`read_unique_protobuf_field`](../../src/contact_sync.odin#L33) | Read an optional singular field of the specified wire type and reject duplicate or malformed fields. |
-| [`store_contact_sync_key_share`](../../src/contact_sync.odin#L58) | Store the app-state keys delivered in an authenticated protocol message from the linked account. |
-| [`derive_contact_mutation_keys`](../../src/contact_sync.odin#L101) | Derive the authentication and encryption keys for a mutation, or record which key ID the primary device must supply. |
-| [`update_contact_collection_hash`](../../src/contact_sync.odin#L131) | Add or subtract the expanded value MAC from the contact collection hash. |
-| [`apply_contact_action`](../../src/contact_sync.odin#L150) | Stage the saved-name change or deletion addressed by a contact mutation index. |
-| [`remove_saved_contact_aliases`](../../src/contact_sync.odin#L222) | Remove saved records identifying either contact JID while retaining the selected primary entry. |
-| [`apply_contact_record`](../../src/contact_sync.odin#L236) | Verify a record, decrypt its action and stage the resulting changes and integrity hashes. |
-| [`download_contact_sync_blob`](../../src/contact_sync.odin#L308) | Read an external app-state blob reference and download its authenticated plaintext. |
-| [`apply_authenticated_contact_batch`](../../src/contact_sync.odin#L329) | Apply a snapshot or incremental patch to a candidate store and verify its version and collection signatures. |
-| [`apply_contact_collection`](../../src/contact_sync.odin#L436) | Decode the snapshot and patches in one server collection response. |
-| [`rebase_contact_collection`](../../src/contact_sync.odin#L494) | Merge the authenticated address book and index MACs into the latest socket state after processing concurrent network events. |
-| [`socket_sync_contacts`](../../src/contact_sync.odin#L521) | Fetch and persist authenticated contact pages or request a missing key from the primary device. |
-| [`socket_request_contact_key`](../../src/contact_sync.odin#L677) | Send the missing key ID to the primary device in a durably staged pairwise-encrypted peer message. |
-| [`socket_note_contact_update`](../../src/contact_sync.odin#L712) | Mark the address book incomplete when a server notification announces a newer version. |
-| [`store_historical_contact_profiles`](../../src/contact_sync.odin#L770) | Import profile names from a history notification or persist its external reference for the socket loop. |
-| [`download_contact_history`](../../src/contact_sync.odin#L790) | Copy a history reference across socket reads and fetch its authenticated compressed content. |
-| [`socket_import_pending_contact_history`](../../src/contact_sync.odin#L800) | Download one persisted profile-history reference and atomically import it into the current store. |
-| [`contact_history_media`](../../src/contact_sync.odin#L823) | Read the media key, path, size and hashes from an external contact-history reference. |
-| [`decompress_history_chunk`](../../src/contact_sync.odin#L844) | Inflate a complete compressed history chunk into a caller-sized buffer. |
-| [`import_compressed_contact_profiles`](../../src/contact_sync.odin#L857) | Decompress a push-name history chunk and persist previously unknown profile names. |
-| [`download_contact_media`](../../src/contact_sync.odin#L899) | Download and authenticate a bounded contact sync or history payload with an optional declared length. |
-| [`contact_value_mac`](../../src/contact_sync.odin#L984) | Authenticate an encrypted contact mutation with its operation and app-state key identifier. |
-| [`encode_contact_add_patch`](../../src/contact_sync.odin#L1000) | Encode and sign a saved contact update against the current address-book hash and version. |
-| [`socket_add_contact`](../../src/contact_sync.odin#L1096) | Create a saved WhatsApp contact by phone-number JID and verify its name through the linked session. |
+| [`store_contact_sync_key_share`](../../src/contact_sync.odin#L62) | Store the app-state keys delivered in an authenticated protocol message from the linked account. |
+| [`derive_contact_mutation_keys`](../../src/contact_sync.odin#L112) | Derive the authentication and encryption keys for a mutation, or record which key ID the primary device must supply. |
+| [`update_contact_collection_hash`](../../src/contact_sync.odin#L146) | Add or subtract the expanded value MAC from the contact collection hash. |
+| [`apply_contact_action`](../../src/contact_sync.odin#L165) | Stage the saved-name change or deletion addressed by a contact mutation index. |
+| [`remove_saved_contact_aliases`](../../src/contact_sync.odin#L259) | Remove saved records identifying either contact JID while retaining the selected primary entry. |
+| [`apply_contact_record`](../../src/contact_sync.odin#L283) | Verify a record, decrypt its action and stage the resulting changes and integrity hashes. |
+| [`download_contact_sync_blob`](../../src/contact_sync.odin#L367) | Read an external app-state blob reference and download its authenticated plaintext. |
+| [`apply_authenticated_contact_batch`](../../src/contact_sync.odin#L390) | Apply a snapshot or incremental patch to a candidate store and verify its version and collection signatures. |
+| [`apply_contact_collection`](../../src/contact_sync.odin#L512) | Decode the snapshot and patches in one server collection response. |
+| [`rebase_contact_collection`](../../src/contact_sync.odin#L580) | Merge the authenticated address book and index MACs into the latest socket state after processing concurrent network events. |
+| [`socket_sync_contacts`](../../src/contact_sync.odin#L623) | Fetch and persist authenticated contact pages or request a missing key from the primary device. |
+| [`socket_request_contact_key`](../../src/contact_sync.odin#L822) | Send the missing key ID to the primary device in a durably staged pairwise-encrypted peer message. |
+| [`socket_note_contact_update`](../../src/contact_sync.odin#L868) | Mark the address book incomplete when a server notification announces a newer version. |
+| [`store_historical_contact_profiles`](../../src/contact_sync.odin#L945) | Import profile names from a history notification or persist its external reference for the socket loop. |
+| [`download_contact_history`](../../src/contact_sync.odin#L991) | Copy a history reference across socket reads and fetch its authenticated compressed content. |
+| [`socket_import_pending_contact_history`](../../src/contact_sync.odin#L1007) | Download one persisted profile-history reference and atomically import it into the current store. |
+| [`contact_history_media`](../../src/contact_sync.odin#L1048) | Read the media key, path, size and hashes from an external contact-history reference. |
+| [`decompress_history_chunk`](../../src/contact_sync.odin#L1074) | Inflate a complete compressed history chunk into a caller-sized buffer. |
+| [`import_compressed_contact_profiles`](../../src/contact_sync.odin#L1090) | Decompress a push-name history chunk and persist previously unknown profile names. |
+| [`download_contact_media`](../../src/contact_sync.odin#L1145) | Download and authenticate a bounded contact sync or history payload with an optional declared length. |
+| [`contact_value_mac`](../../src/contact_sync.odin#L1279) | Authenticate an encrypted contact mutation with its operation and app-state key identifier. |
+| [`encode_contact_add_patch`](../../src/contact_sync.odin#L1297) | Encode and sign a saved contact update against the current address-book hash and version. |
+| [`socket_add_contact`](../../src/contact_sync.odin#L1458) | Create a saved WhatsApp contact by phone-number JID and verify its name through the linked session. |
 
 <a id="file-src-contacts-odin"></a>
 
@@ -391,9 +393,9 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 |---|---|
 | [`contact_sync_status`](../../src/contacts.odin#L17) | Read whether the linked account has completed its last contact sync. |
 | [`decode_saved_contact`](../../src/contacts.odin#L23) | Split a saved name record into its full name, first name and alternate JID. |
-| [`contact_by_jid`](../../src/contacts.odin#L46) | Look up a contact by bare JID or its saved alternate and return the saved and profile names separately. |
-| [`search_contact_jids`](../../src/contacts.odin#L78) | Return ordered JIDs whose owner-saved names contain the case-insensitive query, together with sync status. |
-| [`contact_name_valid`](../../src/contacts.odin#L137) | Validate the UTF-8, length and separator constraints of a stored or queried name. |
+| [`contact_by_jid`](../../src/contacts.odin#L48) | Look up a contact by bare JID or its saved alternate and return the saved and profile names separately. |
+| [`search_contact_jids`](../../src/contacts.odin#L85) | Return ordered JIDs whose owner-saved names contain the case-insensitive query, together with sync status. |
+| [`contact_name_valid`](../../src/contacts.odin#L157) | Validate the UTF-8, length and separator constraints of a stored or queried name. |
 
 <a id="file-src-media-odin"></a>
 
@@ -506,70 +508,73 @@ before allocating a destination. Pass the original message and buffer to
 
 | Function | Behavior |
 |---|---|
-| [`default_client_payload_config`](../../src/pairing.odin#L154) | Construct the default device and browser profile for a WhatsApp client payload. |
-| [`session_init`](../../src/pairing.odin#L163) | Initialize a session after validating its client, pairing settings and stored credentials. |
-| [`session_start`](../../src/pairing.odin#L212) | Checkpoint credentials, build the client payload and start the authenticated handshake. |
-| [`session_read`](../../src/pairing.odin#L241) | Read a client payload and dispatch its session event. |
-| [`session_process`](../../src/pairing.odin#L264) | Decode an incoming stanza and advance the login or pairing session. |
-| [`session_node_observe`](../../src/pairing.odin#L319) | Notify the observer of an incoming node and its acknowledgement class. |
-| [`session_stream_ack_class`](../../src/pairing.odin#L345) | Classify acknowledgements present in a stream node. |
-| [`session_ack_class`](../../src/pairing.odin#L384) | Map a stanza's class attribute to a protocol acknowledgement class. |
-| [`session_stream_error`](../../src/pairing.odin#L424) | Translate a stream error into a session event or terminal failure. |
-| [`session_login_accept`](../../src/pairing.odin#L441) | Accept a successful login and clear temporary pairing material. |
-| [`session_pair_device`](../../src/pairing.odin#L453) | Handle a pair-device request, send its reply and emit the first QR code. |
-| [`session_pair_success`](../../src/pairing.odin#L485) | Verify pairing success, checkpoint the account and send its signature reply. |
-| [`session_tick`](../../src/pairing.odin#L515) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
-| [`session_close`](../../src/pairing.odin#L560) | Release session resources, erase pairing material and close the client. |
-| [`session_payload_encode`](../../src/pairing.odin#L581) | Build a registration or login payload for the current credentials. |
-| [`session_checkpoint`](../../src/pairing.odin#L618) | Save authentication state to the configured checkpoint path. |
-| [`session_can_receive`](../../src/pairing.odin#L630) | Check whether the current session phase permits reads. |
-| [`session_state_error`](../../src/pairing.odin#L643) | Return the stored failure or an invalid-session-state error. |
-| [`session_fail`](../../src/pairing.odin#L651) | Mark the session failed and release its transport and temporary data. |
-| [`session_send_keepalive_ping`](../../src/pairing.odin#L662) | Encode and send a keepalive ping IQ. |
-| [`pairing_node_child`](../../src/pairing.odin#L762) | Find a tagged child in the pairing stanza. |
-| [`pairing_jid_decode`](../../src/pairing.odin#L776) | Parse a supported user JID into numeric user and device components. |
-| [`pairing_qr_format_valid`](../../src/pairing.odin#L844) | Check whether the QR format is supported. |
-| [`pairing_qr_companion_type`](../../src/pairing.odin#L850) | Map a browser or platform name to the companion type in a linked-device QR. |
-| [`pairing_qr_encode`](../../src/pairing.odin#L873) | Encode the pairing reference and public credential fields as QR text. |
-| [`pairing_device_handle`](../../src/pairing.odin#L929) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
-| [`pairing_refs_decode`](../../src/pairing.odin#L992) | Extract and validate the QR references from a pair-device stanza. |
-| [`pairing_qr_next`](../../src/pairing.odin#L1020) | Emit the next pairing reference as a QR and update its expiry. |
-| [`pairing_qr_clear`](../../src/pairing.odin#L1068) | Erase outstanding pairing references and QR state. |
-| [`pairing_success_handle`](../../src/pairing.odin#L1076) | Authenticate a pairing-success stanza and construct its signed reply. |
-| [`pairing_success_stanza_decode`](../../src/pairing.odin#L1131) | Validate the pairing-success envelope and select its identity and device nodes. |
-| [`pairing_success_hmac_decode`](../../src/pairing.odin#L1163) | Decode the identity wrapper and authenticate its HMAC. |
-| [`pairing_success_signed_identity_decode`](../../src/pairing.odin#L1200) | Decode the signed identity and its embedded device details. |
-| [`pairing_success_metadata_decode`](../../src/pairing.odin#L1231) | Read the paired device's JID and optional business/platform metadata. |
-| [`pairing_success_signatures_prepare`](../../src/pairing.odin#L1267) | Verify the account signature and sign the new device identity. |
-| [`pairing_success_reply_encode`](../../src/pairing.odin#L1308) | Encode the pair-device-sign IQ result. |
-| [`pairing_ref_valid`](../../src/pairing.odin#L1342) | Check pairing reference length and permitted characters. |
-| [`paired_account_validate`](../../src/pairing.odin#L1358) | Validate the paired account, its stored identity and signatures. |
-| [`paired_account_signature_domain`](../../src/pairing.odin#L1396) | Choose the signing domain for the account type. |
-| [`paired_account_signatures_validate`](../../src/pairing.odin#L1416) | Verify the stored account and device signatures. |
-| [`qr_encode`](../../src/pairing.odin#L1584) | Encode text as a QR matrix and select a mask. |
-| [`qr_data_encode`](../../src/pairing.odin#L1655) | Write QR byte-mode payload bits, terminator and padding. |
-| [`qr_module_is_dark`](../../src/pairing.odin#L1673) | Read a module at the requested QR coordinates. |
-| [`qr_terminal_render`](../../src/pairing.odin#L1686) | Render a QR matrix as terminal cells with a quiet border. |
-| [`qr_terminal_destroy`](../../src/pairing.odin#L1741) | Release the allocated terminal rendering. |
-| [`qr_bits_write`](../../src/pairing.odin#L1745) | Write a fixed number of bits into the QR data stream. |
-| [`qr_count_raw_data_modules`](../../src/pairing.odin#L1751) | Calculate the number of raw data modules for a QR version. |
-| [`qr_data_codeword_count`](../../src/pairing.odin#L1764) | Calculate the available data codewords after error correction. |
-| [`qr_gf256_multiply`](../../src/pairing.odin#L1767) | Multiply two QR error-correction field elements. |
-| [`qr_interleave`](../../src/pairing.odin#L1777) | Generate error-correction codewords and interleave QR blocks. |
-| [`qr_set_function`](../../src/pairing.odin#L1832) | Set a QR module and mark it reserved for a function pattern. |
-| [`qr_draw_function_patterns`](../../src/pairing.odin#L1840) | Draw and reserve the fixed QR function patterns. |
-| [`qr_write_format_bits`](../../src/pairing.odin#L1903) | Write the mask and error-correction format bits to the matrix. |
-| [`qr_apply_data_mask`](../../src/pairing.odin#L1930) | Apply the selected mask to data modules. |
-| [`qr_penalty`](../../src/pairing.odin#L1963) | Score a QR matrix for visual patterns penalized by the specification. |
-| [`qr_history_add`](../../src/pairing.odin#L2033) | Shift a new run length into the QR pattern history. |
-| [`qr_history_patterns`](../../src/pairing.odin#L2044) | Count finder-like sequences in the recent runs. |
-| [`web_version_discover`](../../src/pairing.odin#L2100) | Fetch WhatsApp Web version metadata and select a usable revision. |
-| [`web_version_revision`](../../src/pairing.odin#L2162) | Extract the client revision from the WhatsApp Web service worker. |
-| [`match_client_revision_key_at`](../../src/pairing.odin#L2202) | Recognize a revision field at a position in plain or escaped text. |
-| [`parse_client_revision_digits`](../../src/pairing.odin#L2230) | Parse an unsigned revision following the field. |
-| [`revision_space`](../../src/pairing.odin#L2284) | Recognize whitespace around a revision value. |
-| [`web_version_parse`](../../src/pairing.odin#L2288) | Parse a dotted WhatsApp Web version into numeric components. |
-| [`version_fetch_http`](../../src/pairing.odin#L2333) | Fetch version metadata over HTTP with the client headers. |
+| [`default_client_payload_config`](../../src/pairing.odin#L155) | Construct the default device and browser profile for a WhatsApp client payload. |
+| [`session_init`](../../src/pairing.odin#L164) | Initialize a session after validating its client, pairing settings and stored credentials. |
+| [`session_start`](../../src/pairing.odin#L218) | Checkpoint credentials, build the client payload and start the authenticated handshake. |
+| [`session_read`](../../src/pairing.odin#L247) | Read a client payload and dispatch its session event. |
+| [`session_process`](../../src/pairing.odin#L279) | Decode an incoming stanza and advance the login or pairing session. |
+| [`session_node_observe`](../../src/pairing.odin#L338) | Notify the observer of an incoming node and its acknowledgement class. |
+| [`session_stream_ack_class`](../../src/pairing.odin#L369) | Classify acknowledgements present in a stream node. |
+| [`session_ack_class`](../../src/pairing.odin#L408) | Map a stanza's class attribute to a protocol acknowledgement class. |
+| [`session_stream_error`](../../src/pairing.odin#L448) | Translate a stream error into a session event or terminal failure. |
+| [`session_login_accept`](../../src/pairing.odin#L471) | Accept a successful login and clear temporary pairing material. |
+| [`session_pair_device`](../../src/pairing.odin#L489) | Handle a pair-device request, send its reply and emit the first QR code. |
+| [`session_reg_refresh`](../../src/pairing.odin#L537) | Recognise a companion_reg_refresh notification that retires the pairing adv secret. |
+| [`session_reg_refresh_handle`](../../src/pairing.odin#L552) | While pairing, rotate and persist the adv secret, acknowledge the notification and show the current QR again. |
+| [`session_pair_success`](../../src/pairing.odin#L612) | Verify pairing success, checkpoint the account and send its signature reply. |
+| [`session_tick`](../../src/pairing.odin#L653) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
+| [`session_close`](../../src/pairing.odin#L705) | Release session resources, erase pairing material and close the client. |
+| [`session_payload_encode`](../../src/pairing.odin#L726) | Build a registration or login payload for the current credentials. |
+| [`session_checkpoint`](../../src/pairing.odin#L776) | Save authentication state to the configured checkpoint path. |
+| [`session_can_receive`](../../src/pairing.odin#L788) | Check whether the current session phase permits reads. |
+| [`session_state_error`](../../src/pairing.odin#L801) | Return the stored failure or an invalid-session-state error. |
+| [`session_fail`](../../src/pairing.odin#L809) | Mark the session failed and release its transport and temporary data. |
+| [`session_send_keepalive_ping`](../../src/pairing.odin#L820) | Encode and send a keepalive ping IQ. |
+| [`pairing_node_child`](../../src/pairing.odin#L930) | Find a tagged child in the pairing stanza. |
+| [`pairing_jid_decode`](../../src/pairing.odin#L944) | Parse a supported user JID into numeric user and device components. |
+| [`pairing_qr_format_valid`](../../src/pairing.odin#L1012) | Check whether the QR format is supported. |
+| [`pairing_qr_companion_type`](../../src/pairing.odin#L1018) | Map a browser or platform name to the companion type in a linked-device QR. |
+| [`pairing_qr_encode`](../../src/pairing.odin#L1041) | Encode the pairing reference and public credential fields as QR text. |
+| [`pairing_device_handle`](../../src/pairing.odin#L1105) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
+| [`pairing_refs_decode`](../../src/pairing.odin#L1171) | Extract and validate the QR references from a pair-device stanza. |
+| [`pairing_qr_next`](../../src/pairing.odin#L1199) | Emit the next pairing reference as a QR and update its expiry. |
+| [`pairing_qr_current`](../../src/pairing.odin#L1249) | Encode the QR shown last again from the current adv secret without spending a ref. |
+| [`pairing_qr_clear`](../../src/pairing.odin#L1277) | Erase outstanding pairing references and QR state. |
+| [`pairing_success_handle`](../../src/pairing.odin#L1285) | Authenticate a pairing-success stanza and construct its signed reply. |
+| [`pairing_success_stanza_decode`](../../src/pairing.odin#L1352) | Validate the pairing-success envelope and select its identity and device nodes. |
+| [`pairing_success_hmac_decode`](../../src/pairing.odin#L1384) | Decode the identity wrapper and authenticate its HMAC. |
+| [`pairing_success_signed_identity_decode`](../../src/pairing.odin#L1422) | Decode the signed identity and its embedded device details. |
+| [`pairing_success_metadata_decode`](../../src/pairing.odin#L1453) | Read the paired device's JID and optional business/platform metadata. |
+| [`pairing_success_signatures_prepare`](../../src/pairing.odin#L1492) | Verify the account signature and sign the new device identity. |
+| [`pairing_success_reply_encode`](../../src/pairing.odin#L1537) | Encode the pair-device-sign IQ result. |
+| [`pairing_ref_valid`](../../src/pairing.odin#L1588) | Check pairing reference length and permitted characters. |
+| [`paired_account_validate`](../../src/pairing.odin#L1604) | Validate the paired account, its stored identity and signatures. |
+| [`paired_account_signature_domain`](../../src/pairing.odin#L1646) | Choose the signing domain for the account type. |
+| [`paired_account_signatures_validate`](../../src/pairing.odin#L1671) | Verify the stored account and device signatures. |
+| [`qr_encode`](../../src/pairing.odin#L1846) | Encode text as a QR matrix and select a mask. |
+| [`qr_data_encode`](../../src/pairing.odin#L1919) | Write QR byte-mode payload bits, terminator and padding. |
+| [`qr_module_is_dark`](../../src/pairing.odin#L1938) | Read a module at the requested QR coordinates. |
+| [`qr_terminal_render`](../../src/pairing.odin#L1957) | Render a QR matrix as terminal cells with a quiet border. |
+| [`qr_terminal_destroy`](../../src/pairing.odin#L2013) | Release the allocated terminal rendering. |
+| [`qr_bits_write`](../../src/pairing.odin#L2017) | Write a fixed number of bits into the QR data stream. |
+| [`qr_count_raw_data_modules`](../../src/pairing.odin#L2024) | Calculate the number of raw data modules for a QR version. |
+| [`qr_data_codeword_count`](../../src/pairing.odin#L2038) | Calculate the available data codewords after error correction. |
+| [`qr_gf256_multiply`](../../src/pairing.odin#L2042) | Multiply two QR error-correction field elements. |
+| [`qr_interleave`](../../src/pairing.odin#L2053) | Generate error-correction codewords and interleave QR blocks. |
+| [`qr_set_function`](../../src/pairing.odin#L2109) | Set a QR module and mark it reserved for a function pattern. |
+| [`qr_draw_function_patterns`](../../src/pairing.odin#L2123) | Draw and reserve the fixed QR function patterns. |
+| [`qr_write_format_bits`](../../src/pairing.odin#L2194) | Write the mask and error-correction format bits to the matrix. |
+| [`qr_apply_data_mask`](../../src/pairing.odin#L2228) | Apply the selected mask to data modules. |
+| [`qr_penalty`](../../src/pairing.odin#L2266) | Score a QR matrix for visual patterns penalized by the specification. |
+| [`qr_history_add`](../../src/pairing.odin#L2337) | Shift a new run length into the QR pattern history. |
+| [`qr_history_patterns`](../../src/pairing.odin#L2350) | Count finder-like sequences in the recent runs. |
+| [`web_version_discover`](../../src/pairing.odin#L2407) | Fetch WhatsApp Web version metadata and select a usable revision. |
+| [`web_version_revision`](../../src/pairing.odin#L2476) | Extract the client revision from the WhatsApp Web service worker. |
+| [`match_client_revision_key_at`](../../src/pairing.odin#L2520) | Recognize a revision field at a position in plain or escaped text. |
+| [`parse_client_revision_digits`](../../src/pairing.odin#L2551) | Parse an unsigned revision following the field. |
+| [`revision_space`](../../src/pairing.odin#L2619) | Recognize whitespace around a revision value. |
+| [`web_version_parse`](../../src/pairing.odin#L2623) | Parse a dotted WhatsApp Web version into numeric components. |
+| [`version_fetch_http`](../../src/pairing.odin#L2669) | Fetch version metadata over HTTP with the client headers. |
 
 <a id="file-src-buttons-odin"></a>
 
@@ -626,57 +631,73 @@ before allocating a destination. Pass the original message and buffer to
 
 <a id="file-src-protobuf-odin"></a>
 
+## src/privacy_token.odin
+
+| Function | Behavior |
+|---|---|
+| [`privacy_token_decode`](../../src/privacy_token.odin#L31) | Split a stored privacy-token record into its token time, this account’s last issuance time and the token. |
+| [`privacy_token_encode`](../../src/privacy_token.odin#L44) | Write a privacy-token record into a buffer. |
+| [`privacy_token_cutoff`](../../src/privacy_token.odin#L56) | Return the start of the oldest of the four seven-day buckets a token stays valid for. |
+| [`privacy_token_chat_eligible`](../../src/privacy_token.odin#L61) | Accept a user or LID chat that is neither the PSA account nor a bot. |
+| [`privacy_token_storage_jid`](../../src/privacy_token.odin#L83) | Name a contact’s token by its LID when the PN→LID mapping is known, otherwise by its bare JID. |
+| [`privacy_token_for_send`](../../src/privacy_token.odin#L107) | Return the contact’s unexpired token from the store, or nil. |
+| [`socket_privacy_token_notification`](../../src/privacy_token.odin#L129) | Store the trusted_contact tokens of a privacy_token notification, keeping the issuance time and any newer token. |
+| [`socket_privacy_token_issue`](../../src/privacy_token.odin#L213) | Issue this account’s token to a contact once per seven-day bucket and record when. |
+| [`socket_privacy_token_after_send`](../../src/privacy_token.odin#L275) | Issue the token after a successful send and log, rather than return, a failure. |
+| [`privacy_token_append`](../../src/privacy_token.odin#L283) | Add the contact’s unexpired token to a stanza as a tctoken child when there is room. |
+| [`socket_own_user`](../../src/privacy_token.odin#L303) | Report whether a JID names this account under its phone number or LID. |
+
 ## src/protobuf.odin
 
 | Function | Behavior |
 |---|---|
 | [`handshake_client_hello_encode`](../../src/protobuf.odin#L65) | Write ClientHello with its ephemeral public key. |
-| [`handshake_client_finish_encode`](../../src/protobuf.odin#L79) | Write ClientFinish with its encrypted static key and payload. |
-| [`handshake_message_decode`](../../src/protobuf.odin#L126) | Decode the enclosing WAProto handshake message. |
-| [`cert_chain_decode`](../../src/protobuf.odin#L174) | Decode a certificate chain's leaf and intermediate certificates. |
-| [`certificate_details_decode`](../../src/protobuf.odin#L214) | Decode the signed details of one certificate. |
-| [`certificate_details_field_decode`](../../src/protobuf.odin#L235) | Assign a decoded field to the certificate details and reject duplicate fields. |
-| [`protobuf_handshake_inner_decode`](../../src/protobuf.odin#L300) | Decode the fields of the selected handshake variant. |
-| [`protobuf_handshake_field_decode`](../../src/protobuf.odin#L322) | Assign one wire field to the matching handshake message member. |
-| [`protobuf_certificate_decode`](../../src/protobuf.odin#L379) | Decode a certificate's raw signed details and signature. |
-| [`protobuf_field_read`](../../src/protobuf.odin#L416) | Read one protobuf field's tag, wire type and value. |
-| [`protobuf_varint_read`](../../src/protobuf.odin#L466) | Read an unsigned varint and reject truncated or overflowing encodings. |
-| [`protobuf_varint_size`](../../src/protobuf.odin#L487) | Count the bytes required for an unsigned varint. |
-| [`protobuf_varint_write`](../../src/protobuf.odin#L491) | Write a varint and advance the cursor. |
-| [`registration_payload_encode`](../../src/protobuf.odin#L536) | Encode the registration ClientPayload with device and public key material. |
-| [`registration_version_md5`](../../src/protobuf.odin#L592) | Hash the dotted client version for the registration payload. |
-| [`login_payload_encode`](../../src/protobuf.odin#L616) | Encode a login ClientPayload for an already paired device. |
-| [`device_props_encode`](../../src/protobuf.odin#L653) | Serialize the companion's OS, version and platform properties. |
-| [`protobuf_write_limit`](../../src/protobuf.odin#L712) | Calculate the effective output limit for the protobuf writer. |
-| [`protobuf_write_varint`](../../src/protobuf.odin#L720) | Write an unsigned varint through the bounded writer. |
-| [`protobuf_write_header`](../../src/protobuf.odin#L740) | Write a field number and wire type. |
-| [`protobuf_write_uint`](../../src/protobuf.odin#L745) | Encode an unsigned integer field. |
-| [`protobuf_write_bytes`](../../src/protobuf.odin#L750) | Encode a length-delimited byte field and reject aliased input. |
-| [`protobuf_write_string`](../../src/protobuf.odin#L783) | Validate UTF-8 and encode a protobuf string field. |
-| [`client_payload_error_from_writer`](../../src/protobuf.odin#L796) | Translate a protobuf writer failure into a client payload error. |
-| [`write_common_client_payload_fields`](../../src/protobuf.odin#L810) | Write client metadata shared by registration and login. |
-| [`payload_config_validate`](../../src/protobuf.odin#L881) | Validate the client profile, platform strings and country code. |
-| [`browser_platform_code`](../../src/protobuf.odin#L911) | Map the configured browser name to a platform enum value. |
-| [`payload_copy_result`](../../src/protobuf.odin#L968) | Copy the staged payload to the destination after validating size and overlap. |
-| [`pairing_identity_hmac_decode`](../../src/protobuf.odin#L1017) | Decode the device identity and HMAC wrapper from the pairing response. |
-| [`pairing_signed_identity_decode`](../../src/protobuf.odin#L1070) | Decode the device identity details, keys and signatures. |
-| [`pairing_device_details_decode`](../../src/protobuf.odin#L1113) | Decode the device and account properties inside a signed identity. |
-| [`pairing_signed_identity_encode`](../../src/protobuf.odin#L1165) | Serialize the signed device identity for a pairing reply. |
-| [`text_message_decode`](../../src/protobuf.odin#L1274) | Decode a WhatsApp message starting at the outermost wrapper. |
-| [`message_decode_inner`](../../src/protobuf.odin#L1282) | Dispatch supported message fields and descend through nested wrappers. |
-| [`message_extended_text_decode`](../../src/protobuf.odin#L1340) | Decode extended text and its optional context. |
-| [`message_wrapper_decode`](../../src/protobuf.odin#L1389) | Unwrap and decode the message contained in a wrapper field. |
-| [`message_sender_key_distribution_decode`](../../src/protobuf.odin#L1440) | Decode a sender-key distribution and its group ID. |
-| [`message_context_decode`](../../src/protobuf.odin#L1491) | Decode message context including mentions and quoted messages. |
-| [`text_message_encode`](../../src/protobuf.odin#L1551) | Serialize a text message with its optional context. |
-| [`text_message_encode_validate`](../../src/protobuf.odin#L1579) | Validate the text message before serialization. |
-| [`text_message_context_size`](../../src/protobuf.odin#L1607) | Calculate context size and validate the quoted message. |
-| [`text_message_encoded_sizes`](../../src/protobuf.odin#L1644) | Calculate the nested and complete encoded sizes for a text message. |
-| [`message_context_fields_write`](../../src/protobuf.odin#L1698) | Write mentions and quoted-message fields into the context. |
-| [`text_message_fields_write`](../../src/protobuf.odin#L1716) | Write the plain or extended-text message and its context. |
-| [`message_field_size`](../../src/protobuf.odin#L1755) | Calculate the size of a length-delimited field including its header. |
-| [`message_field_header`](../../src/protobuf.odin#L1758) | Write the tag and length of a length-delimited field. |
-| [`message_field_write`](../../src/protobuf.odin#L1762) | Write a length-delimited message field and its contents. |
+| [`handshake_client_finish_encode`](../../src/protobuf.odin#L85) | Write ClientFinish with its encrypted static key and payload. |
+| [`handshake_message_decode`](../../src/protobuf.odin#L134) | Decode the enclosing WAProto handshake message. |
+| [`cert_chain_decode`](../../src/protobuf.odin#L187) | Decode a certificate chain's leaf and intermediate certificates. |
+| [`certificate_details_decode`](../../src/protobuf.odin#L227) | Decode the signed details of one certificate. |
+| [`certificate_details_field_decode`](../../src/protobuf.odin#L253) | Assign a decoded field to the certificate details and reject duplicate fields. |
+| [`protobuf_handshake_inner_decode`](../../src/protobuf.odin#L322) | Decode the fields of the selected handshake variant. |
+| [`protobuf_handshake_field_decode`](../../src/protobuf.odin#L345) | Assign one wire field to the matching handshake message member. |
+| [`protobuf_certificate_decode`](../../src/protobuf.odin#L405) | Decode a certificate's raw signed details and signature. |
+| [`protobuf_field_read`](../../src/protobuf.odin#L447) | Read one protobuf field's tag, wire type and value. |
+| [`protobuf_varint_read`](../../src/protobuf.odin#L504) | Read an unsigned varint and reject truncated or overflowing encodings. |
+| [`protobuf_varint_size`](../../src/protobuf.odin#L525) | Count the bytes required for an unsigned varint. |
+| [`protobuf_varint_write`](../../src/protobuf.odin#L529) | Write a varint and advance the cursor. |
+| [`registration_payload_encode`](../../src/protobuf.odin#L574) | Encode the registration ClientPayload with device and public key material. |
+| [`registration_version_md5`](../../src/protobuf.odin#L633) | Hash the dotted client version for the registration payload. |
+| [`login_payload_encode`](../../src/protobuf.odin#L657) | Encode a login ClientPayload for an already paired device. |
+| [`device_props_encode`](../../src/protobuf.odin#L705) | Serialize the companion's OS, version and platform properties. |
+| [`protobuf_write_limit`](../../src/protobuf.odin#L764) | Calculate the effective output limit for the protobuf writer. |
+| [`protobuf_write_varint`](../../src/protobuf.odin#L772) | Write an unsigned varint through the bounded writer. |
+| [`protobuf_write_header`](../../src/protobuf.odin#L792) | Write a field number and wire type. |
+| [`protobuf_write_uint`](../../src/protobuf.odin#L797) | Encode an unsigned integer field. |
+| [`protobuf_write_bytes`](../../src/protobuf.odin#L802) | Encode a length-delimited byte field and reject aliased input. |
+| [`protobuf_write_string`](../../src/protobuf.odin#L835) | Validate UTF-8 and encode a protobuf string field. |
+| [`client_payload_error_from_writer`](../../src/protobuf.odin#L848) | Translate a protobuf writer failure into a client payload error. |
+| [`write_common_client_payload_fields`](../../src/protobuf.odin#L862) | Write client metadata shared by registration and login. |
+| [`payload_config_validate`](../../src/protobuf.odin#L934) | Validate the client profile, platform strings and country code. |
+| [`browser_platform_code`](../../src/protobuf.odin#L965) | Map the configured browser name to a platform enum value. |
+| [`payload_copy_result`](../../src/protobuf.odin#L1022) | Copy the staged payload to the destination after validating size and overlap. |
+| [`pairing_identity_hmac_decode`](../../src/protobuf.odin#L1073) | Decode the device identity and HMAC wrapper from the pairing response. |
+| [`pairing_signed_identity_decode`](../../src/protobuf.odin#L1132) | Decode the device identity details, keys and signatures. |
+| [`pairing_device_details_decode`](../../src/protobuf.odin#L1180) | Decode the device and account properties inside a signed identity. |
+| [`pairing_signed_identity_encode`](../../src/protobuf.odin#L1237) | Serialize the signed device identity for a pairing reply. |
+| [`text_message_decode`](../../src/protobuf.odin#L1355) | Decode a WhatsApp message starting at the outermost wrapper. |
+| [`message_decode_inner`](../../src/protobuf.odin#L1363) | Dispatch supported message fields and descend through nested wrappers. |
+| [`message_extended_text_decode`](../../src/protobuf.odin#L1431) | Decode extended text and its optional context. |
+| [`message_wrapper_decode`](../../src/protobuf.odin#L1484) | Unwrap and decode the message contained in a wrapper field. |
+| [`message_sender_key_distribution_decode`](../../src/protobuf.odin#L1539) | Decode a sender-key distribution and its group ID. |
+| [`message_context_decode`](../../src/protobuf.odin#L1593) | Decode message context including mentions and quoted messages. |
+| [`text_message_encode`](../../src/protobuf.odin#L1659) | Serialize a text message with its optional context. |
+| [`text_message_encode_validate`](../../src/protobuf.odin#L1695) | Validate the text message before serialization. |
+| [`text_message_context_size`](../../src/protobuf.odin#L1724) | Calculate context size and validate the quoted message. |
+| [`text_message_encoded_sizes`](../../src/protobuf.odin#L1762) | Calculate the nested and complete encoded sizes for a text message. |
+| [`message_context_fields_write`](../../src/protobuf.odin#L1817) | Write mentions and quoted-message fields into the context. |
+| [`text_message_fields_write`](../../src/protobuf.odin#L1835) | Write the plain or extended-text message and its context. |
+| [`message_field_size`](../../src/protobuf.odin#L1878) | Calculate the size of a length-delimited field including its header. |
+| [`message_field_header`](../../src/protobuf.odin#L1886) | Write the tag and length of a length-delimited field. |
+| [`message_field_write`](../../src/protobuf.odin#L1891) | Write a length-delimited message field and its contents. |
 
 <a id="file-src-receive-odin"></a>
 
@@ -685,71 +706,72 @@ before allocating a destination. Pass the original message and buffer to
 | Function | Behavior |
 |---|---|
 | [`socket_process_node`](../../src/receive.odin#L17) | Dispatch incoming stanzas to message, acknowledgement and retry handlers. |
-| [`socket_message_receipts_send`](../../src/receive.odin#L67) | Send the delivery, history and stanza acknowledgements needed for an incoming message. |
-| [`socket_message_node_process`](../../src/receive.odin#L102) | Process an incoming message node and send acknowledgements or a retry request. |
-| [`socket_message_ack_process`](../../src/receive.odin#L147) | Apply a server acknowledgement to the durable outbound message record. |
-| [`socket_process_message`](../../src/receive.odin#L193) | Validate the message route, decrypt it and commit its durable outcome. |
-| [`message_sender_unsupported`](../../src/receive.odin#L360) | Report a well-formed sender on a server the library never processes, such as a newsletter, bot, broadcast list or interop user. |
-| [`socket_message_route_decode`](../../src/receive.odin#L347) | Extract and validate the group, participant and stanza ID of an incoming message. |
-| [`socket_message_processed_commit`](../../src/receive.odin#L375) | Persist a processed-message marker alongside staged state changes. |
-| [`socket_message_cipher_decrypt`](../../src/receive.odin#L387) | Decrypt a group or pairwise ciphertext with the correct sender state. |
-| [`socket_message_distribution_install`](../../src/receive.odin#L443) | Install a sender-key distribution carried in a decrypted message. |
-| [`socket_message_child_decrypt`](../../src/receive.odin#L493) | Decrypt one encrypted child, remove padding and process key distributions. |
-| [`message_encryption_nack_reason`](../../src/receive.odin#L568) | Choose a negative-acknowledgement reason for unsupported encryption. |
-| [`socket_message_payload_decrypt`](../../src/receive.odin#L595) | Dispatch encrypted children and select the decrypted message payload. |
-| [`socket_message_control_commit`](../../src/receive.odin#L704) | Recognize an internal control message and commit its processed marker. |
-| [`socket_message_event_commit`](../../src/receive.odin#L835) | Stage the incoming message for durable delivery and return a socket event. |
-| [`socket_pairwise_decrypt`](../../src/receive.odin#L903) | Decrypt pairwise data with current or archived sessions and stage resulting state. |
-| [`socket_pairwise_state_load`](../../src/receive.odin#L992) | Load the current session and stored identity pin for a sender. |
-| [`socket_pairwise_prekey_archive_select`](../../src/receive.odin#L1020) | Select an archived session matching the incoming prekey message. |
-| [`socket_pairwise_one_time_prekey_load`](../../src/receive.odin#L1071) | Load the one-time prekey needed by the incoming session. |
-| [`socket_pairwise_prekey_open`](../../src/receive.odin#L1094) | Open a prekey envelope with the appropriate session and key material. |
-| [`socket_pairwise_whisper_open`](../../src/receive.odin#L1155) | Try current or archived receiving sessions for a Whisper message. |
-| [`socket_pairwise_decryption_stage`](../../src/receive.odin#L1210) | Stage identity, session and consumed-key changes following successful decryption. |
-| [`socket_stage_group`](../../src/receive.odin#L1244) | Serialize and stage an updated group sender-key record. |
-| [`socket_message_unpad`](../../src/receive.odin#L1273) | Check and strip the repeated padding bytes from a message. |
-| [`socket_store_clone`](../../src/receive.odin#L1293) | Clone the socket's durable store for a transaction. |
-| [`socket_store_commit`](../../src/receive.odin#L1374) | Persist and install a candidate store, then clean up consumed prekeys. |
-| [`socket_inbox_id_valid`](../../src/receive.odin#L1395) | Check a stanza ID before using it in an inbox record name. |
-| [`socket_receive_group_valid`](../../src/receive.odin#L1409) | Validate an inbound group address for the receive path. |
-| [`socket_inbox_key`](../../src/receive.odin#L1429) | Compute an inbox record key using the socket's current address mappings. |
-| [`socket_inbox_key_store`](../../src/receive.odin#L1443) | Build the inbox key from the group, canonical sender and stanza ID. |
-| [`socket_sender_is_self`](../../src/receive.odin#L1463) | Check whether the address identifies this account using the socket's state. |
-| [`socket_sender_is_self_store`](../../src/receive.odin#L1471) | Resolve a sender against the supplied store and account identities. |
-| [`socket_message_new`](../../src/receive.odin#L1530) | Construct a received message with owned copies of its data. |
-| [`socket_inbox_stage`](../../src/receive.odin#L1596) | Serialize a received message into a candidate inbox record. |
-| [`socket_message_complete`](../../src/receive.odin#L1651) | Commit completion of delivery by marking it processed and deleting its inbox entry. |
-| [`socket_inbox_restore`](../../src/receive.odin#L2088) | Rebuild the pending message queue from durable inbox entries. |
-| [`socket_inbox_record_restore`](../../src/receive.odin#L2101) | Decode and validate a stored inbox entry as a received message. |
-| [`socket_cleanup_consumed_prekeys`](../../src/receive.odin#L2172) | Remove prekeys marked consumed by committed decryption and save the prekey store. |
-| [`socket_retry_counter_read`](../../src/receive.odin#L2218) | Decode the retry attempt count and timestamp from a stored record. |
-| [`socket_retry_counter_set`](../../src/receive.odin#L2245) | Store the retry count with the current timestamp. |
-| [`socket_retry_prekeys_exhausted`](../../src/receive.odin#L2265) | Persist the terminal retry count when a new prekey cannot be issued. |
-| [`socket_retry_keys_prepare`](../../src/receive.odin#L2313) | Generate and persist the keys required for a retry receipt. |
-| [`socket_retry_body_prepare`](../../src/receive.odin#L2366) | Build the retry count, registration and optional key child nodes. |
-| [`socket_retry_receipt_send`](../../src/receive.odin#L2404) | Write the encoded retry receipt to the socket. |
-| [`socket_request_retry`](../../src/receive.odin#L2443) | Validate an incoming message's retry eligibility, persist the attempt and send the receipt. |
-| [`socket_archive_session`](../../src/receive.odin#L2497) | Archive a pairwise session under its identity and prune displaced archives. |
-| [`socket_send_delivery_receipt`](../../src/receive.odin#L2538) | Build and send a delivery receipt for the incoming stanza. |
-| [`encode_current_unix_timestamp`](../../src/receive.odin#L2604) | Encode the current time as a processed-message timestamp. |
-| [`processed_history_receipt`](../../src/receive.odin#L2612) | Check whether a durable processed marker requests a history-sync receipt on redelivery. |
-| [`socket_processed_set`](../../src/receive.odin#L2616) | Store a timestamped marker for a processed message. |
-| [`unwrap_protocol_message`](../../src/receive.odin#L2634) | Find the protocol payload in a decrypted message through supported wrappers. |
-| [`message_contains_history_sync_notification`](../../src/receive.odin#L2702) | Detect a history sync notification inside supported message wrappers. |
-| [`socket_protocol_has_history`](../../src/receive.odin#L2706) | Check a protocol message for a history sync field. |
-| [`socket_send_history_receipt`](../../src/receive.odin#L2711) | Send the history-sync receipt to the appropriate account address. |
-| [`socket_defer_retry`](../../src/receive.odin#L2759) | Queue an owned copy of an incoming retry request for deferred processing. |
-| [`socket_acknowledge`](../../src/receive.odin#L2803) | Send the stanza acknowledgement with the original routing attributes. |
-| [`socket_retry_outgoing`](../../src/receive.odin#L2869) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
-| [`socket_retry_session_archive`](../../src/receive.odin#L2989) | Resolve and archive the current session before retrying delivery. |
-| [`socket_replay_outbox`](../../src/receive.odin#L3050) | Resend the wire bytes for durable pending outbound messages. |
-| [`socket_trust_identity`](../../src/receive.odin#L3075) | Commit an explicitly trusted identity for the device. |
-| [`socket_prune_pending_ids`](../../src/receive.odin#L3134) | Collect pending message IDs that must survive pruning. |
-| [`socket_retry_record_id`](../../src/receive.odin#L3177) | Extract a message ID from a retry record name. |
-| [`socket_prune_retry_record`](../../src/receive.odin#L3197) | Check retry metadata for expiry and migrate its timestamp when needed. |
-| [`socket_prune_record`](../../src/receive.odin#L3235) | Determine whether a stored record is eligible for expiry. |
-| [`socket_prune_state`](../../src/receive.odin#L3445) | Prune eligible expired records in a single store transaction. |
-| [`socket_message_alias_stage`](../../src/receive.odin#L3573) | Stage phone/LID aliases learned from an incoming message. |
+| [`socket_message_receipts_send`](../../src/receive.odin#L71) | Send the delivery, history and stanza acknowledgements needed for an incoming message. |
+| [`message_unavailable`](../../src/receive.odin#L111) | Report an unavailable placeholder: an unavailable child and no enc. |
+| [`socket_message_node_process`](../../src/receive.odin#L120) | Process an incoming message node and send acknowledgements or a retry request. |
+| [`socket_message_ack_process`](../../src/receive.odin#L174) | Apply a server acknowledgement to the durable outbound message record. |
+| [`socket_process_message`](../../src/receive.odin#L220) | Validate the message route, decrypt it and commit its durable outcome. |
+| [`message_sender_unsupported`](../../src/receive.odin#L378) | Report a well-formed sender on a server the library never processes, such as a newsletter, bot, broadcast list or interop user. |
+| [`socket_message_route_decode`](../../src/receive.odin#L394) | Extract and validate the group, participant and stanza ID of an incoming message. |
+| [`socket_message_processed_commit`](../../src/receive.odin#L422) | Persist a processed-message marker alongside staged state changes. |
+| [`socket_message_cipher_decrypt`](../../src/receive.odin#L434) | Decrypt a group or pairwise ciphertext with the correct sender state. |
+| [`socket_message_distribution_install`](../../src/receive.odin#L490) | Install a sender-key distribution carried in a decrypted message. |
+| [`socket_message_child_decrypt`](../../src/receive.odin#L540) | Decrypt one encrypted child, remove padding and process key distributions. |
+| [`message_encryption_nack_reason`](../../src/receive.odin#L615) | Choose a negative-acknowledgement reason for unsupported encryption. |
+| [`socket_message_payload_decrypt`](../../src/receive.odin#L642) | Dispatch encrypted children and select the decrypted message payload. |
+| [`socket_message_control_commit`](../../src/receive.odin#L751) | Recognize an internal control message and commit its processed marker. |
+| [`socket_message_event_commit`](../../src/receive.odin#L882) | Stage the incoming message for durable delivery and return a socket event. |
+| [`socket_pairwise_decrypt`](../../src/receive.odin#L950) | Decrypt pairwise data with current or archived sessions and stage resulting state. |
+| [`socket_pairwise_state_load`](../../src/receive.odin#L1039) | Load the current session and stored identity pin for a sender. |
+| [`socket_pairwise_prekey_archive_select`](../../src/receive.odin#L1067) | Select an archived session matching the incoming prekey message. |
+| [`socket_pairwise_one_time_prekey_load`](../../src/receive.odin#L1118) | Load the one-time prekey needed by the incoming session. |
+| [`socket_pairwise_prekey_open`](../../src/receive.odin#L1141) | Open a prekey envelope with the appropriate session and key material. |
+| [`socket_pairwise_whisper_open`](../../src/receive.odin#L1202) | Try current or archived receiving sessions for a Whisper message. |
+| [`socket_pairwise_decryption_stage`](../../src/receive.odin#L1257) | Stage identity, session and consumed-key changes following successful decryption. |
+| [`socket_stage_group`](../../src/receive.odin#L1291) | Serialize and stage an updated group sender-key record. |
+| [`socket_message_unpad`](../../src/receive.odin#L1320) | Check and strip the repeated padding bytes from a message. |
+| [`socket_store_clone`](../../src/receive.odin#L1340) | Clone the socket's durable store for a transaction. |
+| [`socket_store_commit`](../../src/receive.odin#L1421) | Persist and install a candidate store, then clean up consumed prekeys. |
+| [`socket_inbox_id_valid`](../../src/receive.odin#L1442) | Check a stanza ID before using it in an inbox record name. |
+| [`socket_receive_group_valid`](../../src/receive.odin#L1456) | Validate an inbound group address for the receive path. |
+| [`socket_inbox_key`](../../src/receive.odin#L1476) | Compute an inbox record key using the socket's current address mappings. |
+| [`socket_inbox_key_store`](../../src/receive.odin#L1490) | Build the inbox key from the group, canonical sender and stanza ID. |
+| [`socket_sender_is_self`](../../src/receive.odin#L1510) | Check whether the address identifies this account using the socket's state. |
+| [`socket_sender_is_self_store`](../../src/receive.odin#L1518) | Resolve a sender against the supplied store and account identities. |
+| [`socket_message_new`](../../src/receive.odin#L1577) | Construct a received message with owned copies of its data. |
+| [`socket_inbox_stage`](../../src/receive.odin#L1643) | Serialize a received message into a candidate inbox record. |
+| [`socket_message_complete`](../../src/receive.odin#L1698) | Commit completion of delivery by marking it processed and deleting its inbox entry. |
+| [`socket_inbox_restore`](../../src/receive.odin#L2135) | Rebuild the pending message queue from durable inbox entries. |
+| [`socket_inbox_record_restore`](../../src/receive.odin#L2148) | Decode and validate a stored inbox entry as a received message. |
+| [`socket_cleanup_consumed_prekeys`](../../src/receive.odin#L2219) | Remove prekeys marked consumed by committed decryption and save the prekey store. |
+| [`socket_retry_counter_read`](../../src/receive.odin#L2265) | Decode the retry attempt count and timestamp from a stored record. |
+| [`socket_retry_counter_set`](../../src/receive.odin#L2292) | Store the retry count with the current timestamp. |
+| [`socket_retry_prekeys_exhausted`](../../src/receive.odin#L2312) | Persist the terminal retry count when a new prekey cannot be issued. |
+| [`socket_retry_keys_prepare`](../../src/receive.odin#L2360) | Generate and persist the keys required for a retry receipt. |
+| [`socket_retry_body_prepare`](../../src/receive.odin#L2413) | Build the retry count, registration and optional key child nodes. |
+| [`socket_retry_receipt_send`](../../src/receive.odin#L2451) | Write the encoded retry receipt to the socket. |
+| [`socket_request_retry`](../../src/receive.odin#L2490) | Validate an incoming message's retry eligibility, persist the attempt and send the receipt. |
+| [`socket_archive_session`](../../src/receive.odin#L2544) | Archive a pairwise session under its identity and prune displaced archives. |
+| [`socket_send_delivery_receipt`](../../src/receive.odin#L2585) | Build and send a delivery receipt for the incoming stanza. |
+| [`encode_current_unix_timestamp`](../../src/receive.odin#L2651) | Encode the current time as a processed-message timestamp. |
+| [`processed_history_receipt`](../../src/receive.odin#L2659) | Check whether a durable processed marker requests a history-sync receipt on redelivery. |
+| [`socket_processed_set`](../../src/receive.odin#L2663) | Store a timestamped marker for a processed message. |
+| [`unwrap_protocol_message`](../../src/receive.odin#L2681) | Find the protocol payload in a decrypted message through supported wrappers. |
+| [`message_contains_history_sync_notification`](../../src/receive.odin#L2749) | Detect a history sync notification inside supported message wrappers. |
+| [`socket_protocol_has_history`](../../src/receive.odin#L2753) | Check a protocol message for a history sync field. |
+| [`socket_send_history_receipt`](../../src/receive.odin#L2758) | Send the history-sync receipt to the appropriate account address. |
+| [`socket_defer_retry`](../../src/receive.odin#L2806) | Queue an owned copy of an incoming retry request for deferred processing. |
+| [`socket_acknowledge`](../../src/receive.odin#L2850) | Send the stanza acknowledgement with the original routing attributes. |
+| [`socket_retry_outgoing`](../../src/receive.odin#L2916) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
+| [`socket_retry_session_archive`](../../src/receive.odin#L3042) | Resolve and archive the current session before retrying delivery. |
+| [`socket_replay_outbox`](../../src/receive.odin#L3103) | Resend the wire bytes for durable pending outbound messages. |
+| [`socket_trust_identity`](../../src/receive.odin#L3128) | Commit an explicitly trusted identity for the device. |
+| [`socket_prune_pending_ids`](../../src/receive.odin#L3187) | Collect pending message IDs that must survive pruning. |
+| [`socket_retry_record_id`](../../src/receive.odin#L3230) | Extract a message ID from a retry record name. |
+| [`socket_prune_retry_record`](../../src/receive.odin#L3250) | Check retry metadata for expiry and migrate its timestamp when needed. |
+| [`socket_prune_record`](../../src/receive.odin#L3288) | Determine whether a stored record is eligible for expiry. |
+| [`socket_prune_state`](../../src/receive.odin#L3498) | Prune eligible expired records in a single store transaction. |
+| [`socket_message_alias_stage`](../../src/receive.odin#L3626) | Stage phone/LID aliases learned from an incoming message. |
 
 <a id="file-src-send-odin"></a>
 
@@ -769,45 +791,46 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_send_private`](../../src/send.odin#L382) | Send an encoded message to a private chat: every device of the person and this account's other devices for a user JID, or one device for a JID with a device suffix. The stanza gets the type, poll meta or native flow biz child its payload needs. |
 | [`socket_private_send_validate`](../../src/send.odin#L402) | Check a private send's JID, payload, message ID and socket state. |
 | [`jid_has_device`](../../src/send.odin#L433) | Report whether a user JID names a device. |
-| [`socket_send_private_device`](../../src/send.odin#L441) | Encrypt and send a message to one device, keeping its content for resends unless a resend is sending it. |
-| [`device_sent_message_encode`](../../src/send.odin#L648) | Wrap a payload as the DeviceSentMessage this account's other devices receive, with its messageContextInfo beside it. |
-| [`socket_send_private_devices`](../../src/send.odin#L699) | Look up the person's devices and this account's other devices, encrypt the message for each, and commit the sessions, stanza and content before writing. |
-| [`socket_send_group`](../../src/send.odin#L939) | Resolve group recipients and send or replay an encrypted outbound message. |
-| [`socket_group_device_select`](../../src/send.odin#L1018) | Resolve device addresses and select recipients for the group send. |
-| [`socket_group_sender_prepare`](../../src/send.odin#L1073) | Load or create the sending chain for this group and recipient set. |
-| [`socket_group_distribution_pad`](../../src/send.odin#L1108) | Encode and pad a sender-key distribution message. |
-| [`socket_group_participants_destroy`](../../src/send.odin#L1154) | Free the transient per-device participant data. |
-| [`socket_group_distribution_encrypt`](../../src/send.odin#L1167) | Encrypt a sender-key distribution for one device and stage its session. |
-| [`socket_group_participants_prepare`](../../src/send.odin#L1204) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
-| [`socket_group_sender_stage`](../../src/send.odin#L1275) | Stage the updated sender-key record in the candidate store. |
-| [`socket_group_stanza_wire`](../../src/send.odin#L1311) | Assemble and encode the outbound encrypted group stanza. |
-| [`socket_group_stanza_encode`](../../src/send.odin#L1374) | Prepare any required device identity and encode the group stanza. |
-| [`socket_group_content_stage`](../../src/send.odin#L1418) | Stage the original message content and destination for future retry. |
-| [`socket_group_existing_send`](../../src/send.odin#L1455) | Recognize an existing message ID and replay a pending send when appropriate. |
-| [`socket_group_existing_intent`](../../src/send.odin#L1487) | Check that stored content and destination match the requested message ID. |
-| [`socket_group_pending_replay`](../../src/send.odin#L1538) | Write the saved wire bytes for a pending outbound message. |
-| [`socket_group_outbound_commit`](../../src/send.odin#L1590) | Durably commit the outbound intent, wire bytes and encryption state. |
-| [`socket_group_dispatch`](../../src/send.odin#L1607) | Choose a message ID, encode and commit the stanza, then send it. |
-| [`socket_group_payload_send`](../../src/send.odin#L1664) | Pad and encrypt the group payload and stage the updated sender chain. |
-| [`socket_group_send_prepared`](../../src/send.odin#L1707) | Prepare sender keys and participant distributions before dispatch. |
-| [`socket_stage_session`](../../src/send.odin#L1786) | Serialize and stage a pairwise Signal session in the candidate store. |
-| [`socket_outgoing_session`](../../src/send.odin#L1826) | Load an outbound session or establish one from the recipient's prekey bundle. |
-| [`socket_outgoing_identity_validate`](../../src/send.odin#L1898) | Check the recipient identity against the stored identity pin. |
-| [`socket_outgoing_session_cached`](../../src/send.odin#L1915) | Decode a cached session and check its remote identity. |
-| [`socket_outgoing_keys_query`](../../src/send.odin#L1935) | Query the encryption key bundle for a destination device. |
-| [`socket_group_devices`](../../src/send.odin#L1964) | Collect the group's users and query their eligible devices. |
-| [`socket_group_users_collect`](../../src/send.odin#L2023) | Build the distinct user addresses needed for group device discovery. |
-| [`socket_group_devices_append`](../../src/send.odin#L2073) | Append eligible device JIDs while excluding the sending device. |
-| [`socket_group_devices_batch`](../../src/send.odin#L2109) | Query one batch of users and append the devices in the response. |
-| [`pad_outbound_message`](../../src/send.odin#L2160) | Append a randomly chosen length of repeated padding bytes to a message. |
-| [`generate_outbound_message_id`](../../src/send.odin#L2173) | Generate a WhatsApp outbound message ID using random bytes. |
-| [`socket_same_device`](../../src/send.odin#L2179) | Compare the user, device and addressing domain of two device JIDs. |
-| [`socket_send_primary_device_message`](../../src/send.odin#L2194) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
-| [`message_stanza_extras`](../../src/send.odin#L2374) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
-| [`message_reaction`](../../src/send.odin#L2384) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
-| [`message_native_flow`](../../src/send.odin#L2420) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
-| [`stanza_extras_type`](../../src/send.odin#L2467) | Choose the stanza type: reaction, poll, or text for everything else. |
-| [`stanza_extras_append`](../../src/send.odin#L2481) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
+| [`socket_send_private_device`](../../src/send.odin#L441) | Encrypt and send a message to one device, keeping its content for resends unless a resend is sending it. A retry resend carries its attempt count, `device_fanout="false"` and the receipt’s recipient. |
+| [`device_sent_message_encode`](../../src/send.odin#L681) | Wrap a payload as the DeviceSentMessage this account's other devices receive, with its messageContextInfo beside it. |
+| [`socket_send_private_devices`](../../src/send.odin#L732) | Look up the person's devices and this account's other devices, encrypt the message for each, and commit the sessions, stanza and content before writing. |
+| [`socket_send_group`](../../src/send.odin#L981) | Resolve group recipients and send or replay an encrypted outbound message. |
+| [`socket_group_device_select`](../../src/send.odin#L1060) | Resolve device addresses and select recipients for the group send. |
+| [`socket_group_sender_prepare`](../../src/send.odin#L1115) | Load or create the sending chain for this group and recipient set. |
+| [`socket_group_distribution_pad`](../../src/send.odin#L1150) | Encode and pad a sender-key distribution message. |
+| [`socket_group_participants_destroy`](../../src/send.odin#L1196) | Free the transient per-device participant data. |
+| [`socket_group_distribution_encrypt`](../../src/send.odin#L1209) | Encrypt a sender-key distribution for one device and stage its session. |
+| [`socket_group_participants_prepare`](../../src/send.odin#L1246) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
+| [`socket_group_sender_stage`](../../src/send.odin#L1317) | Stage the updated sender-key record in the candidate store. |
+| [`socket_group_stanza_wire`](../../src/send.odin#L1353) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
+| [`socket_group_stanza_encode`](../../src/send.odin#L1428) | Prepare any required device identity and encode the group stanza. |
+| [`socket_group_content_stage`](../../src/send.odin#L1472) | Stage the original message content and destination for future retry. |
+| [`socket_group_existing_send`](../../src/send.odin#L1509) | Recognize an existing message ID and replay a pending send when appropriate. |
+| [`socket_group_existing_intent`](../../src/send.odin#L1541) | Check that stored content and destination match the requested message ID. |
+| [`socket_group_pending_replay`](../../src/send.odin#L1592) | Write the saved wire bytes for a pending outbound message. |
+| [`socket_group_outbound_commit`](../../src/send.odin#L1644) | Durably commit the outbound intent, wire bytes and encryption state. |
+| [`socket_group_dispatch`](../../src/send.odin#L1661) | Choose a message ID, encode and commit the stanza, then send it. |
+| [`socket_group_payload_send`](../../src/send.odin#L1720) | Pad and encrypt the group payload and stage the updated sender chain. |
+| [`socket_group_send_prepared`](../../src/send.odin#L1763) | Prepare sender keys and participant distributions before dispatch. |
+| [`socket_stage_session`](../../src/send.odin#L1842) | Serialize and stage a pairwise Signal session in the candidate store. |
+| [`socket_outgoing_session`](../../src/send.odin#L1882) | Load an outbound session or establish one from the recipient's prekey bundle. |
+| [`socket_outgoing_identity_validate`](../../src/send.odin#L1954) | Check the recipient identity against the stored identity pin. |
+| [`socket_outgoing_session_cached`](../../src/send.odin#L1971) | Decode a cached session and check its remote identity. |
+| [`socket_outgoing_keys_query`](../../src/send.odin#L1991) | Query the encryption key bundle for a destination device. |
+| [`socket_group_devices`](../../src/send.odin#L2020) | Collect the group's users and query their eligible devices. |
+| [`socket_group_users_collect`](../../src/send.odin#L2086) | Build the distinct user addresses needed for group device discovery. |
+| [`socket_group_devices_append`](../../src/send.odin#L2138) | Append eligible device JIDs while excluding the sending device. |
+| [`socket_group_devices_batch`](../../src/send.odin#L2179) | Query one batch of users and append the devices in the response. |
+| [`pad_outbound_message`](../../src/send.odin#L2231) | Append a randomly chosen length of repeated padding bytes to a message. |
+| [`generate_outbound_message_id`](../../src/send.odin#L2244) | Generate a WhatsApp outbound message ID using random bytes. |
+| [`socket_same_device`](../../src/send.odin#L2250) | Compare the user, device and addressing domain of two device JIDs. |
+| [`socket_send_primary_device_message`](../../src/send.odin#L2265) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
+| [`message_stanza_extras`](../../src/send.odin#L2447) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
+| [`message_reaction`](../../src/send.odin#L2497) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
+| [`message_media`](../../src/send.odin#L2461) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
+| [`message_native_flow`](../../src/send.odin#L2533) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
+| [`stanza_extras_type`](../../src/send.odin#L2580) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
+| [`stanza_extras_append`](../../src/send.odin#L2598) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
 
 <a id="file-src-signal-odin"></a>
 
@@ -815,81 +838,81 @@ before allocating a destination. Pass the original message and buffer to
 
 | Function | Behavior |
 |---|---|
-| [`signal_group_record_clear`](../../src/signal.odin#L79) | Erase a group's sender-key record. |
-| [`signal_group_init_sender`](../../src/signal.odin#L88) | Initialize a sending chain and signing identity for a group sender. |
-| [`signal_group_distribution_encode`](../../src/signal.odin#L119) | Encode the current sender-key distribution for recipients. |
-| [`signal_group_distribution_decode`](../../src/signal.odin#L160) | Decode and validate a sender-key distribution. |
-| [`signal_group_distribution_process`](../../src/signal.odin#L239) | Install the received sender key while checking conflicting state. |
-| [`signal_group_message_decode`](../../src/signal.odin#L286) | Decode a signed group message and its encrypted payload. |
-| [`signal_group_message_encode`](../../src/signal.odin#L354) | Build and sign the group message for a supplied ciphertext. |
-| [`signal_group_encrypt`](../../src/signal.odin#L403) | Derive message keys, encrypt and sign the group payload and advance sender state. |
-| [`group_message_sign`](../../src/signal.odin#L477) | Write the group header and append the sender signature. |
-| [`signal_group_decrypt`](../../src/signal.odin#L496) | Verify the sender signature, derive keys and decrypt the group message. |
-| [`group_message_seed`](../../src/signal.odin#L556) | Retrieve or derive the seed for a given sender-chain iteration. |
-| [`group_state_append`](../../src/signal.odin#L610) | Append a sender state to the bounded group history. |
-| [`group_signing_public_key_valid`](../../src/signal.odin#L621) | Check whether a group signing public key is acceptable. |
-| [`group_record_validate`](../../src/signal.odin#L628) | Validate all states and key pairs in a group sender record. |
-| [`group_record_overlaps_buffer`](../../src/signal.odin#L670) | Check whether a buffer overlaps the group record's memory. |
-| [`group_uint_write`](../../src/signal.odin#L673) | Write an unsigned protobuf field for a group message. |
-| [`group_message_header_size`](../../src/signal.odin#L677) | Calculate the header size for a signed group message. |
-| [`write_group_message_header`](../../src/signal.odin#L688) | Write the sender ID, chain iteration and ciphertext length. |
-| [`signal_group_record_encode`](../../src/signal.odin#L702) | Serialize the group sender-key record with its checksum. |
-| [`signal_group_record_decode`](../../src/signal.odin#L752) | Decode and validate a serialized group sender-key record. |
-| [`group_snapshot_states_decode`](../../src/signal.odin#L819) | Read individual sender states from the group snapshot. |
-| [`group_bytes_write`](../../src/signal.odin#L856) | Write a length-delimited protobuf field for group data. |
-| [`signal_chain_keys`](../../src/signal.odin#L899) | Derive the next chain key and current message seed. |
-| [`signal_message_keys`](../../src/signal.odin#L908) | Derive the pairwise cipher key, MAC key and IV from a message seed. |
-| [`signal_ratchet_keys`](../../src/signal.odin#L925) | Derive the next root and chain keys from a ratchet agreement. |
-| [`signal_group_message_keys`](../../src/signal.odin#L939) | Derive cipher material for a group message from its seed. |
-| [`signal_cbc_encrypt`](../../src/signal.odin#L956) | Encrypt a padded pairwise payload with AES-CBC. |
-| [`signal_cbc_decrypt`](../../src/signal.odin#L1009) | Decrypt AES-CBC after checking the input, padding and output capacity. |
-| [`signal_cbc_blocks_decrypt`](../../src/signal.odin#L1066) | Decrypt ciphertext blocks using the previous block or supplied IV. |
-| [`signal_cbc_padding_size`](../../src/signal.odin#L1082) | Validate the final padding block and return the padding length. |
-| [`signal_message_mac`](../../src/signal.odin#L1102) | Authenticate a pairwise message together with the sender and receiver identities. |
-| [`signal_message_mac_verify`](../../src/signal.odin#L1131) | Check the supplied message MAC using constant-time comparison. |
-| [`signal_session_clear`](../../src/signal.odin#L1257) | Erase an entire pairwise Signal session. |
-| [`signal_session_init_initiator`](../../src/signal.odin#L1265) | Establish an initiating session from a validated remote prekey bundle. |
-| [`signal_initiator_bundle_validate`](../../src/signal.odin#L1329) | Check the remote bundle and its signed prekey signature. |
-| [`signal_initiator_root_derive`](../../src/signal.odin#L1347) | Compute the initiator's shared secrets and derive the initial root. |
-| [`signal_identity_equal`](../../src/signal.odin#L1380) | Compare identity public keys in constant time. |
-| [`signal_private_valid`](../../src/signal.odin#L1386) | Check the required clamp bits on a Signal private scalar. |
-| [`signal_private_generate`](../../src/signal.odin#L1390) | Generate a clamped private scalar. |
-| [`signal_public_valid`](../../src/signal.odin#L1396) | Check that a Signal public key has a valid field encoding and is nonzero. |
-| [`signal_agreement`](../../src/signal.odin#L1404) | Perform X25519 agreement and reject invalid or zero shared secrets. |
-| [`signal_x3dh_root`](../../src/signal.odin#L1420) | Derive the initial Signal root from the concatenated handshake secrets. |
-| [`signal_whisper_decode`](../../src/signal.odin#L1441) | Decode a pairwise Whisper message and validate its ratchet public key. |
-| [`signal_whisper_decode_field`](../../src/signal.odin#L1493) | Read one Whisper message field and enforce its wire constraints. |
-| [`signal_prekey_message_decode`](../../src/signal.odin#L1531) | Decode the prekey envelope around the first pairwise message. |
-| [`signal_prekey_message_decode_field`](../../src/signal.odin#L1583) | Read one prekey envelope field and check its expected representation. |
-| [`signal_session_encrypt`](../../src/signal.odin#L1630) | Encrypt a pairwise payload and advance the sending chain. |
-| [`signal_session_encrypt_sizes`](../../src/signal.odin#L1684) | Calculate the packet type and buffer sizes for pairwise encryption. |
-| [`signal_session_whisper_encrypt`](../../src/signal.odin#L1725) | Encode, encrypt and authenticate the inner Whisper message. |
-| [`signal_session_prekey_wrap`](../../src/signal.odin#L1760) | Wrap an initial Whisper message with the sender's prekey metadata. |
-| [`signal_session_decrypt`](../../src/signal.odin#L1782) | Decrypt a pairwise message and commit the resulting session state on success. |
-| [`signal_session_decrypt_prekey`](../../src/signal.odin#L1818) | Open a prekey message using the existing session or a new recipient session. |
-| [`signal_prekey_existing_session_validate`](../../src/signal.odin#L1877) | Check that an existing session matches the incoming prekey envelope. |
-| [`signal_session_init_recipient`](../../src/signal.odin#L1898) | Derive and initialize the recipient side of a prekey session. |
-| [`signal_recipient_keys_validate`](../../src/signal.odin#L1948) | Validate the recipient's identity and prekey private material. |
-| [`signal_session_decrypt_next`](../../src/signal.odin#L1970) | Select or ratchet the receiving chain, verify the MAC and decrypt. |
-| [`signal_session_ratchet`](../../src/signal.odin#L2019) | Advance the Diffie–Hellman ratchet and establish fresh chains. |
-| [`signal_session_message_seed`](../../src/signal.odin#L2076) | Look up or derive the seed for a received message counter. |
-| [`signal_session_skip_through`](../../src/signal.odin#L2126) | Advance a receiving chain while saving skipped message keys. |
-| [`signal_session_save_skipped`](../../src/signal.odin#L2154) | Store a skipped message key within the configured limit. |
-| [`signal_receiving_chain_find`](../../src/signal.odin#L2180) | Find the receiving chain for a remote ratchet key. |
-| [`signal_receiving_chain_slot`](../../src/signal.odin#L2190) | Choose or reclaim a slot for a receiving chain. |
-| [`signal_session_ready`](../../src/signal.odin#L2219) | Check initialization and identity prerequisites for a session operation. |
-| [`signal_session_overlaps_buffer`](../../src/signal.odin#L2236) | Check whether a data buffer overlaps the session structure. |
-| [`signal_session_put_uint`](../../src/signal.odin#L2240) | Write an unsigned protobuf field for a pairwise session message. |
-| [`signal_session_put_public`](../../src/signal.odin#L2246) | Write a typed public key into a session message. |
-| [`signal_session_validate`](../../src/signal.odin#L2255) | Validate session keys, counters and receiving-chain state. |
-| [`signal_session_chains_validate`](../../src/signal.odin#L2287) | Validate receiving chains and the associated skipped keys. |
-| [`signal_session_encode`](../../src/signal.odin#L2354) | Serialize the pairwise session and append an integrity digest. |
-| [`signal_session_keys_encode`](../../src/signal.odin#L2412) | Write the session's identities, ratchet keys and counters to its snapshot. |
-| [`signal_session_chains_encode`](../../src/signal.odin#L2441) | Serialize receiving chains and skipped-message keys. |
-| [`signal_session_decode`](../../src/signal.odin#L2474) | Decode and validate a snapshot before replacing the pairwise session. |
-| [`signal_session_keys_decode`](../../src/signal.odin#L2526) | Read the key and counter fields of a session snapshot. |
-| [`signal_session_snapshot_validate`](../../src/signal.odin#L2554) | Check the session snapshot's header, bounds and checksum. |
-| [`signal_session_chains_decode`](../../src/signal.odin#L2580) | Read receiving chains and skipped keys from the snapshot. |
+| [`signal_group_record_clear`](../../src/signal.odin#L84) | Erase a group's sender-key record. |
+| [`signal_group_init_sender`](../../src/signal.odin#L93) | Initialize a sending chain and signing identity for a group sender. |
+| [`signal_group_distribution_encode`](../../src/signal.odin#L126) | Encode the current sender-key distribution for recipients. |
+| [`signal_group_distribution_decode`](../../src/signal.odin#L174) | Decode and validate a sender-key distribution. |
+| [`signal_group_distribution_process`](../../src/signal.odin#L258) | Install the received sender key while checking conflicting state. |
+| [`signal_group_message_decode`](../../src/signal.odin#L310) | Decode a signed group message and its encrypted payload. |
+| [`signal_group_message_encode`](../../src/signal.odin#L383) | Build and sign the group message for a supplied ciphertext. |
+| [`signal_group_encrypt`](../../src/signal.odin#L432) | Derive message keys, encrypt and sign the group payload and advance sender state. |
+| [`group_message_sign`](../../src/signal.odin#L515) | Write the group header and append the sender signature. |
+| [`signal_group_decrypt`](../../src/signal.odin#L534) | Verify the sender signature, derive keys and decrypt the group message. |
+| [`group_message_seed`](../../src/signal.odin#L599) | Retrieve or derive the seed for a given sender-chain iteration. |
+| [`group_state_append`](../../src/signal.odin#L664) | Append a sender state to the bounded group history. |
+| [`group_signing_public_key_valid`](../../src/signal.odin#L677) | Check whether a group signing public key is acceptable. |
+| [`group_record_validate`](../../src/signal.odin#L685) | Validate all states and key pairs in a group sender record. |
+| [`group_record_overlaps_buffer`](../../src/signal.odin#L729) | Check whether a buffer overlaps the group record's memory. |
+| [`group_uint_write`](../../src/signal.odin#L733) | Write an unsigned protobuf field for a group message. |
+| [`group_message_header_size`](../../src/signal.odin#L738) | Calculate the header size for a signed group message. |
+| [`write_group_message_header`](../../src/signal.odin#L750) | Write the sender ID, chain iteration and ciphertext length. |
+| [`signal_group_record_encode`](../../src/signal.odin#L764) | Serialize the group sender-key record with its checksum. |
+| [`signal_group_record_decode`](../../src/signal.odin#L822) | Decode and validate a serialized group sender-key record. |
+| [`group_snapshot_states_decode`](../../src/signal.odin#L889) | Read individual sender states from the group snapshot. |
+| [`group_bytes_write`](../../src/signal.odin#L931) | Write a length-delimited protobuf field for group data. |
+| [`signal_chain_keys`](../../src/signal.odin#L974) | Derive the next chain key and current message seed. |
+| [`signal_message_keys`](../../src/signal.odin#L984) | Derive the pairwise cipher key, MAC key and IV from a message seed. |
+| [`signal_ratchet_keys`](../../src/signal.odin#L1003) | Derive the next root and chain keys from a ratchet agreement. |
+| [`signal_group_message_keys`](../../src/signal.odin#L1020) | Derive cipher material for a group message from its seed. |
+| [`signal_cbc_encrypt`](../../src/signal.odin#L1039) | Encrypt a padded pairwise payload with AES-CBC. |
+| [`signal_cbc_decrypt`](../../src/signal.odin#L1097) | Decrypt AES-CBC after checking the input, padding and output capacity. |
+| [`signal_cbc_blocks_decrypt`](../../src/signal.odin#L1158) | Decrypt ciphertext blocks using the previous block or supplied IV. |
+| [`signal_cbc_padding_size`](../../src/signal.odin#L1181) | Validate the final padding block and return the padding length. |
+| [`signal_message_mac`](../../src/signal.odin#L1201) | Authenticate a pairwise message together with the sender and receiver identities. |
+| [`signal_message_mac_verify`](../../src/signal.odin#L1235) | Check the supplied message MAC using constant-time comparison. |
+| [`signal_session_clear`](../../src/signal.odin#L1368) | Erase an entire pairwise Signal session. |
+| [`signal_session_init_initiator`](../../src/signal.odin#L1377) | Establish an initiating session from a validated remote prekey bundle. |
+| [`signal_initiator_bundle_validate`](../../src/signal.odin#L1451) | Check the remote bundle and its signed prekey signature. |
+| [`signal_initiator_root_derive`](../../src/signal.odin#L1471) | Compute the initiator's shared secrets and derive the initial root. |
+| [`signal_identity_equal`](../../src/signal.odin#L1509) | Compare identity public keys in constant time. |
+| [`signal_private_valid`](../../src/signal.odin#L1515) | Check the required clamp bits on a Signal private scalar. |
+| [`signal_private_generate`](../../src/signal.odin#L1519) | Generate a clamped private scalar. |
+| [`signal_public_valid`](../../src/signal.odin#L1525) | Check that a Signal public key has a valid field encoding and is nonzero. |
+| [`signal_agreement`](../../src/signal.odin#L1533) | Perform X25519 agreement and reject invalid or zero shared secrets. |
+| [`signal_x3dh_root`](../../src/signal.odin#L1550) | Derive the initial Signal root from the concatenated handshake secrets. |
+| [`signal_whisper_decode`](../../src/signal.odin#L1571) | Decode a pairwise Whisper message and validate its ratchet public key. |
+| [`signal_whisper_decode_field`](../../src/signal.odin#L1628) | Read one Whisper message field and enforce its wire constraints. |
+| [`signal_prekey_message_decode`](../../src/signal.odin#L1670) | Decode the prekey envelope around the first pairwise message. |
+| [`signal_prekey_message_decode_field`](../../src/signal.odin#L1728) | Read one prekey envelope field and check its expected representation. |
+| [`signal_session_encrypt`](../../src/signal.odin#L1778) | Encrypt a pairwise payload and advance the sending chain. |
+| [`signal_session_encrypt_sizes`](../../src/signal.odin#L1847) | Calculate the packet type and buffer sizes for pairwise encryption. |
+| [`signal_session_whisper_encrypt`](../../src/signal.odin#L1888) | Encode, encrypt and authenticate the inner Whisper message. |
+| [`signal_session_prekey_wrap`](../../src/signal.odin#L1928) | Wrap an initial Whisper message with the sender's prekey metadata. |
+| [`signal_session_decrypt`](../../src/signal.odin#L1954) | Decrypt a pairwise message and commit the resulting session state on success. |
+| [`signal_session_decrypt_prekey`](../../src/signal.odin#L1991) | Open a prekey message using the existing session or a new recipient session. |
+| [`signal_prekey_existing_session_validate`](../../src/signal.odin#L2056) | Check that an existing session matches the incoming prekey envelope. |
+| [`signal_session_init_recipient`](../../src/signal.odin#L2080) | Derive and initialize the recipient side of a prekey session. |
+| [`signal_recipient_keys_validate`](../../src/signal.odin#L2138) | Validate the recipient's identity and prekey private material. |
+| [`signal_session_decrypt_next`](../../src/signal.odin#L2162) | Select or ratchet the receiving chain, verify the MAC and decrypt. |
+| [`signal_session_ratchet`](../../src/signal.odin#L2214) | Advance the Diffie–Hellman ratchet and establish fresh chains. |
+| [`signal_session_message_seed`](../../src/signal.odin#L2278) | Look up or derive the seed for a received message counter. |
+| [`signal_session_skip_through`](../../src/signal.odin#L2331) | Advance a receiving chain while saving skipped message keys. |
+| [`signal_session_save_skipped`](../../src/signal.odin#L2363) | Store a skipped message key within the configured limit. |
+| [`signal_receiving_chain_find`](../../src/signal.odin#L2390) | Find the receiving chain for a remote ratchet key. |
+| [`signal_receiving_chain_slot`](../../src/signal.odin#L2400) | Choose or reclaim a slot for a receiving chain. |
+| [`signal_session_ready`](../../src/signal.odin#L2429) | Check initialization and identity prerequisites for a session operation. |
+| [`signal_session_overlaps_buffer`](../../src/signal.odin#L2446) | Check whether a data buffer overlaps the session structure. |
+| [`signal_session_put_uint`](../../src/signal.odin#L2450) | Write an unsigned protobuf field for a pairwise session message. |
+| [`signal_session_put_public`](../../src/signal.odin#L2456) | Write a typed public key into a session message. |
+| [`signal_session_validate`](../../src/signal.odin#L2465) | Validate session keys, counters and receiving-chain state. |
+| [`signal_session_chains_validate`](../../src/signal.odin#L2501) | Validate receiving chains and the associated skipped keys. |
+| [`signal_session_encode`](../../src/signal.odin#L2572) | Serialize the pairwise session and append an integrity digest. |
+| [`signal_session_keys_encode`](../../src/signal.odin#L2636) | Write the session's identities, ratchet keys and counters to its snapshot. |
+| [`signal_session_chains_encode`](../../src/signal.odin#L2666) | Serialize receiving chains and skipped-message keys. |
+| [`signal_session_decode`](../../src/signal.odin#L2699) | Decode and validate a snapshot before replacing the pairwise session. |
+| [`signal_session_keys_decode`](../../src/signal.odin#L2753) | Read the key and counter fields of a session snapshot. |
+| [`signal_session_snapshot_validate`](../../src/signal.odin#L2781) | Check the session snapshot's header, bounds and checksum. |
+| [`signal_session_chains_decode`](../../src/signal.odin#L2807) | Read receiving chains and skipped keys from the snapshot. |
 
 <a id="file-src-socket-odin"></a>
 
@@ -900,40 +923,40 @@ Application loops can call `socket_read` or its alias `socket_receive`. Both ret
 | Function | Behavior |
 |---|---|
 | [`socket_message_destroy`](../../src/socket.odin#L139) | Release all allocations owned by a received socket message. |
-| [`socket_connect`](../../src/socket.odin#L202) | Validate settings, open the WebSocket and start the WhatsApp session. |
-| [`socket_client_init`](../../src/socket.odin#L257) | Initialize the Noise client on the socket's existing transport. |
-| [`socket_websocket_dial`](../../src/socket.odin#L280) | Dial the configured WhatsApp WebSocket and retain it on the socket. |
-| [`socket_connect_validate`](../../src/socket.odin#L290) | Validate credentials and stores before opening the connection. |
-| [`socket_connect_settings`](../../src/socket.odin#L326) | Fill in socket defaults and validate the pairing configuration. |
-| [`socket_close`](../../src/socket.odin#L370) | Close the session and release pending messages and transport resources. |
-| [`socket_tick`](../../src/socket.odin#L420) | Advance timers, retry work and maintenance for an open socket. |
-| [`socket_receive_wire`](../../src/socket.odin#L489) | Receive the next network event under a temporary read deadline while synchronous waiters retain queued messages. |
-| [`socket_receive_inner`](../../src/socket.odin#L511) | Route incoming session events through provisioning or online processing. |
-| [`socket_login_provision_start`](../../src/socket.odin#L575) | Start the post-login prekey check and record the socket's own LID. |
-| [`socket_provision`](../../src/socket.odin#L613) | Dispatch the IQ reply for the current provisioning stage. |
-| [`socket_prekey_upload_start`](../../src/socket.odin#L648) | Prepare the next prekey upload, retrying unconfirmed keys, save the store and write the upload IQ. |
-| [`socket_provision_count`](../../src/socket.odin#L628) | Handle the reported prekey count and upload keys or request activation. |
-| [`socket_provision_upload`](../../src/socket.odin#L679) | Record an accepted prekey upload and request activation. |
-| [`socket_handle_activation_response`](../../src/socket.odin#L706) | Handle the activation reply, restore messages and move the socket online. |
-| [`socket_request_activation`](../../src/socket.odin#L762) | Send the active-state IQ and wait for its provisioning reply. |
-| [`socket_provision_write`](../../src/socket.odin#L789) | Send a provisioning request under its write deadline. |
-| [`socket_next_iq_id`](../../src/socket.odin#L801) | Generate the next IQ ID from time and the socket sequence. |
-| [`socket_write`](../../src/socket.odin#L816) | Write encrypted stanza bytes under a bounded write deadline. |
-| [`socket_fail`](../../src/socket.odin#L840) | Close the socket and retain its terminal error. |
-| [`socket_read`](../../src/socket.odin#L911) | Return a queued message first or receive the next socket event. |
-| [`socket_offline_batch_request`](../../src/socket.odin#L985) | Reset the batch count and ask the server for the next offline batch of 100 stanzas. |
-| [`socket_offline_note`](../../src/socket.odin#L1007) | Count a stanza of the offline catch-up and ask for the next batch once a full batch has arrived. |
-| [`socket_control_node`](../../src/socket.odin#L951) | Handle control stanzas such as offline previews and key notifications. |
-| [`socket_poll`](../../src/socket.odin#L1011) | Check for queued or network activity within a timeout. |
-| [`socket_network_poll`](../../src/socket.odin#L1038) | Poll the transport file descriptor for readable network events. |
-| [`query_observer_set`](../../src/socket.odin#L1077) | Install the process-wide IQ query observer. |
-| [`query_observe`](../../src/socket.odin#L1081) | Report a query observation to the installed observer. |
-| [`socket_query`](../../src/socket.odin#L1091) | Send an IQ and wait for the reply with the matching ID. |
-| [`socket_query_send`](../../src/socket.odin#L1138) | Encode a query node and write it to the socket. |
-| [`socket_query_message_enqueue`](../../src/socket.odin#L1165) | Retain an unrelated incoming message while waiting for a query result. |
-| [`socket_query_response_copy`](../../src/socket.odin#L1179) | Make an owning copy of the response node. |
-| [`socket_query_response_receive`](../../src/socket.odin#L1208) | Read events until the matching IQ arrives or the deadline expires. |
-| [`socket_receive_while_waiting`](../../src/socket.odin#L1241) | Poll for one frame during a synchronous request and queue unrelated live messages. |
+| [`socket_connect`](../../src/socket.odin#L207) | Validate settings, open the WebSocket and start the WhatsApp session. |
+| [`socket_client_init`](../../src/socket.odin#L262) | Initialize the Noise client on the socket's existing transport. |
+| [`socket_websocket_dial`](../../src/socket.odin#L285) | Dial the configured WhatsApp WebSocket and retain it on the socket. |
+| [`socket_connect_validate`](../../src/socket.odin#L295) | Validate credentials and stores before opening the connection. |
+| [`socket_connect_settings`](../../src/socket.odin#L331) | Fill in socket defaults and validate the pairing configuration. |
+| [`socket_close`](../../src/socket.odin#L375) | Close the session and release pending messages and transport resources. |
+| [`socket_tick`](../../src/socket.odin#L427) | Advance timers, retry work and maintenance for an open socket. |
+| [`socket_receive_wire`](../../src/socket.odin#L504) | Receive the next network event under a temporary read deadline while synchronous waiters retain queued messages. |
+| [`socket_receive_inner`](../../src/socket.odin#L526) | Route incoming session events through provisioning or online processing. |
+| [`socket_login_provision_start`](../../src/socket.odin#L594) | Start the post-login prekey check and record the socket's own LID. |
+| [`socket_provision`](../../src/socket.odin#L632) | Dispatch the IQ reply for the current provisioning stage. |
+| [`socket_prekey_upload_start`](../../src/socket.odin#L649) | Prepare the next prekey upload, retrying unconfirmed keys, save the store and write the upload IQ. |
+| [`socket_provision_count`](../../src/socket.odin#L677) | Handle the reported prekey count and upload keys or request activation. |
+| [`socket_provision_upload`](../../src/socket.odin#L709) | Record an accepted prekey upload and request activation. |
+| [`socket_handle_activation_response`](../../src/socket.odin#L736) | Handle the activation reply, restore messages and move the socket online. |
+| [`socket_request_activation`](../../src/socket.odin#L792) | Send the active-state IQ and wait for its provisioning reply. |
+| [`socket_provision_write`](../../src/socket.odin#L819) | Send a provisioning request under its write deadline. |
+| [`socket_next_iq_id`](../../src/socket.odin#L831) | Generate the next IQ ID from time and the socket sequence. |
+| [`socket_write`](../../src/socket.odin#L846) | Write encrypted stanza bytes under a bounded write deadline. |
+| [`socket_fail`](../../src/socket.odin#L870) | Close the socket and retain its terminal error. |
+| [`socket_read`](../../src/socket.odin#L941) | Return a queued message first or receive the next socket event. |
+| [`socket_offline_batch_request`](../../src/socket.odin#L986) | Reset the batch count and ask the server for the next offline batch of 100 stanzas. |
+| [`socket_offline_note`](../../src/socket.odin#L1008) | Count a stanza of the offline catch-up and ask for the next batch once a full batch has arrived. |
+| [`socket_control_node`](../../src/socket.odin#L1027) | Handle control stanzas such as offline previews and key notifications. |
+| [`socket_poll`](../../src/socket.odin#L1073) | Check for queued or network activity within a timeout. |
+| [`socket_network_poll`](../../src/socket.odin#L1100) | Poll the transport file descriptor for readable network events. |
+| [`query_observer_set`](../../src/socket.odin#L1139) | Install the process-wide IQ query observer. |
+| [`query_observe`](../../src/socket.odin#L1143) | Report a query observation to the installed observer. |
+| [`socket_query`](../../src/socket.odin#L1153) | Send an IQ and wait for the reply with the matching ID. |
+| [`socket_query_send`](../../src/socket.odin#L1200) | Encode a query node and write it to the socket. |
+| [`socket_query_message_enqueue`](../../src/socket.odin#L1227) | Retain an unrelated incoming message while waiting for a query result. |
+| [`socket_query_response_copy`](../../src/socket.odin#L1241) | Make an owning copy of the response node. |
+| [`socket_query_response_receive`](../../src/socket.odin#L1270) | Read events until the matching IQ arrives or the deadline expires. |
+| [`socket_receive_while_waiting`](../../src/socket.odin#L1303) | Poll for one frame during a synchronous request and queue unrelated live messages. |
 
 <a id="file-src-state-store-odin"></a>
 
@@ -943,24 +966,24 @@ If a save returns `.Directory_Flush_Failed`, the replacement file is visible and
 
 | Function | Behavior |
 |---|---|
-| [`state_store_init`](../../src/state_store.odin#L75) | Initialize a record store bound to its owner identity. |
-| [`state_store_clear`](../../src/state_store.odin#L97) | Erase stored record bytes and free the record list. |
-| [`state_store_get`](../../src/state_store.odin#L117) | Look up record data by kind and name. |
-| [`state_store_find_record`](../../src/state_store.odin#L122) | Find a stored record by kind and name and return its store-owned key and data. |
-| [`state_store_delete`](../../src/state_store.odin#L136) | Erase and remove a matching record from the store. |
-| [`state_store_set`](../../src/state_store.odin#L164) | Insert or replace a validated record while enforcing store limits. |
+| [`state_store_init`](../../src/state_store.odin#L283) | Initialize a record store bound to its owner identity. |
+| [`state_store_clear`](../../src/state_store.odin#L314) | Erase stored record bytes and free the record list. |
+| [`state_store_get`](../../src/state_store.odin#L333) | Look up record data by kind and name. |
+| [`state_store_find_record`](../../src/state_store.odin#L345) | Find a stored record by kind and name and return its store-owned key and data. |
+| [`state_store_delete`](../../src/state_store.odin#L366) | Erase and remove a matching record from the store. |
+| [`state_store_set`](../../src/state_store.odin#L407) | Insert or replace a validated record while enforcing store limits. |
 | [`state_store_find_upsert_index`](../../src/state_store.odin#L220) | Find the replacement index and check projected store size for an upsert. |
-| [`state_store_encode`](../../src/state_store.odin#L254) | Serialize all records with the owner, revision and checksum. |
-| [`state_store_clone`](../../src/state_store.odin#L306) | Deep-copy the store into independently owned records. |
+| [`state_store_encode`](../../src/state_store.odin#L470) | Serialize all records with the owner, revision and checksum. |
+| [`state_store_clone`](../../src/state_store.odin#L525) | Deep-copy the store into independently owned records. |
 | [`state_store_append_owned`](../../src/state_store.odin#L380) | Append a record with owned copies of its name and data. |
-| [`state_store_decode_header`](../../src/state_store.odin#L411) | Check snapshot identity and integrity and read its revision and record count. |
-| [`state_store_decode_records`](../../src/state_store.odin#L455) | Decode and validate snapshot records into the candidate store. |
-| [`state_store_decode`](../../src/state_store.odin#L514) | Decode a complete snapshot before replacing the destination store. |
-| [`state_store_save`](../../src/state_store.odin#L542) | Serialize the store and atomically replace the on-disk snapshot. |
-| [`state_atomic_write`](../../src/state_store.odin#L578) | Translate durable file replacement failures into state-store errors. |
-| [`state_store_load`](../../src/state_store.odin#L597) | Read a bounded snapshot from disk and restore the store. |
-| [`state_record_valid`](../../src/state_store.odin#L650) | Check a record's kind, name and size constraints. |
-| [`replace_file_durably`](../../src/state_store.odin#L705) | Write a temporary file, flush it, rename it and sync its directory. |
-| [`read_file_into_bounded_buffer`](../../src/state_store.odin#L769) | Fill a bounded buffer from a file and detect oversized input. |
-| [`sha256`](../../src/state_store.odin#L789) | Return the 32-byte SHA-256 digest of the input. |
-| [`state_store_export_v0_2`](../../src/state_store.odin#L797) | Export a durable snapshot with the contact cursor, version hint and processed-message timestamps supported by owa v0.2.0 through v0.2.2. |
+| [`state_store_decode_header`](../../src/state_store.odin#L595) | Check snapshot identity and integrity and read its revision and record count. |
+| [`state_store_decode_records`](../../src/state_store.odin#L647) | Decode and validate snapshot records into the candidate store. |
+| [`state_store_decode`](../../src/state_store.odin#L712) | Decode a complete snapshot before replacing the destination store. |
+| [`state_store_save`](../../src/state_store.odin#L761) | Serialize the store and atomically replace the on-disk snapshot. |
+| [`state_atomic_write`](../../src/state_store.odin#L890) | Translate durable file replacement failures into state-store errors. |
+| [`state_store_load`](../../src/state_store.odin#L912) | Read a bounded snapshot from disk and restore the store. |
+| [`state_record_valid`](../../src/state_store.odin#L986) | Check a record's kind, name and size constraints. |
+| [`replace_file_durably`](../../src/state_store.odin#L1071) | Write a temporary file, flush it, rename it and sync its directory. |
+| [`read_file_into_bounded_buffer`](../../src/state_store.odin#L1179) | Fill a bounded buffer from a file and detect oversized input. |
+| [`sha256`](../../src/state_store.odin#L1199) | Return the 32-byte SHA-256 digest of the input. |
+| [`state_store_export_v0_2`](../../src/state_store.odin#L1207) | Export a durable snapshot with the contact cursor, version hint and processed-message timestamps supported by owa v0.2.0 through v0.2.2. |

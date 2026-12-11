@@ -43,6 +43,7 @@ State_Record_Kind :: enum u8 {
 	Chat_History_Cursor     = 18,
 	Private_Audio           = 19,
 	Peer_Activity           = 20,
+	Privacy_Token           = 21,
 }
 
 // What state_store_export_v0_2 does with each record kind.
@@ -79,6 +80,7 @@ STATE_RECORD_V0_2_DISPOSITIONS :: [State_Record_Kind]State_V0_2_Disposition {
 	.Chat_History_Cursor     = .Omit,
 	.Private_Audio           = .Omit,
 	.Peer_Activity           = .Omit,
+	.Privacy_Token           = .Omit,
 }
 
 State_Record :: struct {
@@ -996,6 +998,9 @@ state_record_valid :: proc(kind: State_Record_Kind, name: string, data: []u8) ->
 	}
 
 	#partial switch kind {
+	case .Privacy_Token:
+		_, valid := privacy_token_decode(data)
+		return valid && device_user_jid_valid(name, false)
 	case .Peer_Activity:
 		// A prefix naming the tracked record, and the second it was last used.
 		return len(name) > 2 && name[1] == ':' && len(data) == 8

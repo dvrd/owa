@@ -635,8 +635,13 @@ binary_write_jid :: proc(writer: ^Binary_Writer, value: string, at, depth: int) 
 	if device_present {
 		binary_write_byte(writer, cast(u8)Binary_Tag.AD_JID)
 		domain := cast(u8)0
-		if server == "lid" {
+		switch server {
+		case "lid":
 			domain = 1
+		case "hosted":
+			domain = 128
+		case "hosted.lid":
+			domain = 129
 		}
 
 		binary_write_byte(writer, domain)

@@ -2385,3 +2385,39 @@ unsupported_sender_message_is_acknowledged_without_receipt :: proc(t: ^testing.T
 		testing.expect(t, document.root.tag == "ack" && class == "message" && to == c.from && !nack)
 	}
 }
+
+// An <unavailable> placeholder is acknowledged without a delivery receipt, as
+// whatsmeow and Baileys do: no message reached this device.
+@(test)
+unavailable_placeholder_is_acknowledged_without_a_delivery_receipt :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&f.socket, &wire)
+	defer wa.socket_close(&f.socket)
+
+	f.auth.account.jid_size = copy(f.auth.account.jid[:], "111:1@s.whatsapp.net")
+	children := []wa.Binary_Node{{tag = "unavailable", attrs = {{"type", "view_once"}}}}
+	node := wa.Binary_Node {
+		tag     = "message",
+		attrs   = {{"id", "3EB0UNAVAILABLE"}, {"from", "222@s.whatsapp.net"}, {"type", "media"}, {"t", "1700000000"}},
+		content = children,
+	}
+
+	event, error := wa.socket_process_node(&f.socket, node)
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, event.kind, wa.Socket_Event_Kind.None)
+	testing.expect_value(t, f.socket.client.noise.write_counter, u64(1))
+	if f.socket.client.noise.write_counter != 1 {
+		return
+	}
+
+	plain: [512]u8
+	document, decode := wa.binary_node_decode(transmute([]u8)test_fixtures.send_id_wire_plain(&wire, plain[:]))
+	testing.expect_value(t, decode.kind, wa.Binary_Node_Error_Kind.None)
+	defer wa.binary_document_destroy(&document)
+
+	class, _ := wa.node_attr(document.root, "class")
+	testing.expect(t, document.root.tag == "ack" && class == "message")
+}

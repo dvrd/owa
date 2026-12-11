@@ -81,7 +81,7 @@ device_keys_response_decode :: proc(
 		}
 
 		jid, _ := node_attr(child, "jid")
-		index, found := slice.linear_search_reverse(jids, jid)
+		index, found := device_keys_requested_index(jids, jid)
 		if !found || seen[index] {
 			return 0, {kind = .Unexpected_Response}
 		}
@@ -112,6 +112,10 @@ device_keys_response_decode :: proc(
 		}
 
 		jid, _ := node_attr(child, "jid")
+		if index, found := device_keys_requested_index(jids, jid); found {
+			jid = jids[index]
+		}
+
 		bundle, _ := device_bundle_decode(child)
 		storage[at] = {
 			jid    = jid,
@@ -122,6 +126,19 @@ device_keys_response_decode :: proc(
 	}
 
 	return count, {}
+}
+
+// The server answers a hosted request on the user servers, so match both
+// sides in canonical form. Returns the last matching request.
+device_keys_requested_index :: proc(jids: []string, jid: string) -> (int, bool) {
+	for i := len(jids) - 1; i >= 0; i -= 1 {
+		left, right: [MAX_BARE_JID_SIZE + 16]u8
+		if jid_hosted_canonical(left[:], jids[i]) == jid_hosted_canonical(right[:], jid) {
+			return i, true
+		}
+	}
+
+	return 0, false
 }
 
 device_query_response_validate :: proc(
@@ -135,7 +152,8 @@ device_query_response_validate :: proc(
 	}
 
 	for jid in users {
-		if !device_user_jid_valid(jid, allow_device) {
+		canonical: [MAX_BARE_JID_SIZE + 16]u8
+		if !device_user_jid_valid(jid_hosted_canonical(canonical[:], jid), allow_device) {
 			return {kind = .Invalid_JID}
 		}
 	}
@@ -527,14 +545,13 @@ remote_device_jid :: proc(dst: []u8, device: Remote_Device) -> (string, Device_E
 	}
 
 	at := strings.index_byte(device.user_jid, '@')
+	server := device.user_jid[at + 1:]
+	if device.is_hosted {
+		server = server == "lid" ? "hosted.lid" : "hosted"
+	}
+
 	buffer: [256]u8
-	text := fmt.bprintf(
-		buffer[:],
-		"%s:%d%s",
-		device.user_jid[:at],
-		device.id,
-		device.user_jid[at:],
-	)
+	text := fmt.bprintf(buffer[:], "%s:%d@%s", device.user_jid[:at], device.id, server)
 
 	if len(dst) < len(text) {
 		return "", {kind = .Destination_Undersized, required = len(text)}
@@ -1075,7 +1092,9 @@ socket_record_group_lid_mappings :: proc(
 	return socket_store_commit(socket, &candidate)
 }
 
-socket_signal_address_store :: proc(store: ^State_Store, jid: string) -> (string, Socket_Error) {
+socket_signal_address_store :: proc(store: ^State_Store, wire_jid: string) -> (string, Socket_Error) {
+	canonical: [MAX_BARE_JID_SIZE + 16]u8
+	jid := jid_hosted_canonical(canonical[:], wire_jid)
 	user, device, e := pairing_jid_decode(jid)
 
 	if e.kind != .None || device >= MAX_USER_DEVICES || len(jid) > 128 {
@@ -1512,6 +1531,35 @@ socket_same_user :: proc(socket: ^Socket, a, b: string) -> bool {
 
 // Rewrites a bare c.us JID to s.whatsapp.net in buffer when it fits. bare
 // may already sit at the start of buffer.
+// Hosted (business API) devices are addressed on the hosted servers on the
+// wire, as whatsmeow and Baileys do. Inbound stanzas already decode them on
+// the user servers, so sessions, identities and key responses are matched
+// under that canonical form. Other JIDs are returned unchanged.
+jid_hosted_canonical :: proc(buffer: []u8, jid: string) -> string {
+	at := strings.last_index_byte(jid, '@')
+	if at < 0 {
+		return jid
+	}
+
+	server: string
+	switch jid[at + 1:] {
+	case "hosted":
+		server = "s.whatsapp.net"
+	case "hosted.lid":
+		server = "lid"
+	case:
+		return jid
+	}
+
+	if at + 1 + len(server) > len(buffer) {
+		return jid
+	}
+
+	n := copy(buffer, jid[:at + 1])
+	n += copy(buffer[n:], server)
+	return cast(string)buffer[:n]
+}
+
 jid_legacy_domain_normalize :: proc(buffer: []u8, bare: string) -> string {
 	if !strings.has_suffix(bare, "@c.us") {
 		return bare

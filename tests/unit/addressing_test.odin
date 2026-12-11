@@ -243,3 +243,51 @@ same_user_ignores_devices_and_follows_the_recorded_lid :: proc(t: ^testing.T) {
 	testing.expect(t, wa.socket_same_user(&socket, "222:5@s.whatsapp.net", "999@lid"))
 	testing.expect(t, !wa.socket_same_user(&socket, "999@lid", "333@s.whatsapp.net"))
 }
+
+// The server answers a key request for a hosted device on the user servers.
+// The response still matches the request and keeps the requested address.
+@(test)
+hosted_key_response_matches_its_request :: proc(t: ^testing.T) {
+	credentials, credentials_error := wa.device_credentials_generate()
+	assert(credentials_error == .None)
+	defer wa.device_credentials_clear(&credentials)
+
+	identity := wa.signal_curve_public(credentials.identity_private)
+	registration := [4]u8{0, 0, 1, 2}
+	signed_id := [3]u8{0, 0, 7}
+	skey := []wa.Binary_Node {
+		{tag = "id", content = signed_id[:]},
+		{tag = "value", content = credentials.signed_prekey_public[:]},
+		{tag = "signature", content = credentials.signed_prekey_signature[:]},
+	}
+
+	for answered in ([]string{"15550001:99@s.whatsapp.net", "15550001:99@hosted", "15550001:98@s.whatsapp.net"}) {
+		user := []wa.Binary_Node {
+			{tag = "registration", content = registration[:]},
+			{tag = "identity", content = identity[:]},
+			{tag = "skey", content = skey},
+		}
+
+		users := []wa.Binary_Node{{tag = "user", attrs = {{"jid", answered}}, content = user}}
+		list := []wa.Binary_Node{{tag = "list", content = users}}
+		response := wa.Binary_Node {
+			tag     = "iq",
+			attrs   = {{"id", "keys-1"}, {"type", "result"}, {"from", "s.whatsapp.net"}},
+			content = list,
+		}
+
+		requested := []string{"15550001:99@hosted"}
+		storage: [1]wa.Remote_Key_Bundle
+		count, error := wa.device_keys_response_decode(response, requested, "keys-1", storage[:])
+
+		if answered == "15550001:98@s.whatsapp.net" {
+			testing.expect_value(t, error.kind, wa.Device_Error_Kind.Unexpected_Response)
+			continue
+		}
+
+		testing.expect_value(t, error.kind, wa.Device_Error_Kind.None)
+		testing.expect_value(t, count, 1)
+		testing.expect_value(t, storage[0].jid, "15550001:99@hosted")
+		testing.expect(t, storage[0].bundle.identity_public == identity)
+	}
+}
