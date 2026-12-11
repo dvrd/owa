@@ -14,6 +14,14 @@ import "core:testing"
 import "core:thread"
 import "core:time"
 
+// The recorded fixtures name the 2026-05 baseline (Baileys e05b16b, whatsmeow
+// c88388f). Pin the manifest they were recorded against, whatever the
+// watcher's own manifest reviews today.
+@(init)
+pin_fixture_manifest :: proc "contextless" () {
+	w.manifest_bytes = #load("../../fixtures/protocol_watch/baseline-sources.json")
+}
+
 Observe_Bytes :: struct {
 	before, after: []u8,
 	reference:     string,

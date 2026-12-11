@@ -5,6 +5,7 @@ import "core:crypto"
 import "core:fmt"
 import "core:mem"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 import "core:time"
@@ -912,4 +913,44 @@ private_native_flow_stanza_carries_the_biz_child :: proc(t: ^testing.T) {
 	kind, _ := wa.node_attr(document.root, "type")
 	testing.expect_value(t, kind, "text")
 	native_flow_biz_expect(t, document.root)
+}
+
+// Hosted (business API) devices live on the hosted servers and take no sender
+// key distribution, so group sends leave them out; private sends keep them.
+@(test)
+group_device_fanout_leaves_hosted_devices_out :: proc(t: ^testing.T) {
+	storage := []wa.Remote_Device {
+		{user_jid = "15550001@s.whatsapp.net", id = 0},
+		{user_jid = "15550001@s.whatsapp.net", id = 99, is_hosted = true},
+		{user_jid = "15550001@s.whatsapp.net", id = 2},
+	}
+
+	for skip in ([]bool{true, false}) {
+		devices := make([dynamic]string)
+		defer {
+			for device in devices {
+				delete(device)
+			}
+
+			delete(devices)
+		}
+
+		error := wa.socket_group_devices_append(
+			storage,
+			&devices,
+			"15559999@s.whatsapp.net",
+			"",
+			false,
+			skip_hosted = skip,
+		)
+		testing.expect_value(t, error.kind, .None)
+
+		if skip {
+			testing.expect_value(t, len(devices), 2)
+			testing.expect(t, !slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
+		} else {
+			testing.expect_value(t, len(devices), 3)
+			testing.expect(t, slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
+		}
+	}
 }
