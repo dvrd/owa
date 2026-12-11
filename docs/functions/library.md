@@ -707,6 +707,7 @@ before allocating a destination. Pass the original message and buffer to
 |---|---|
 | [`socket_process_node`](../../src/receive.odin#L17) | Dispatch incoming stanzas to message, acknowledgement and retry handlers. |
 | [`socket_message_receipts_send`](../../src/receive.odin#L67) | Send the delivery, history and stanza acknowledgements needed for an incoming message. |
+| [`message_unavailable`](../../src/receive.odin#L111) | Report an unavailable placeholder: an unavailable child and no enc. |
 | [`socket_message_node_process`](../../src/receive.odin#L102) | Process an incoming message node and send acknowledgements or a retry request. |
 | [`socket_message_ack_process`](../../src/receive.odin#L147) | Apply a server acknowledgement to the durable outbound message record. |
 | [`socket_process_message`](../../src/receive.odin#L193) | Validate the message route, decrypt it and commit its durable outcome. |
@@ -790,7 +791,7 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_send_private`](../../src/send.odin#L382) | Send an encoded message to a private chat: every device of the person and this account's other devices for a user JID, or one device for a JID with a device suffix. The stanza gets the type, poll meta or native flow biz child its payload needs. |
 | [`socket_private_send_validate`](../../src/send.odin#L402) | Check a private send's JID, payload, message ID and socket state. |
 | [`jid_has_device`](../../src/send.odin#L433) | Report whether a user JID names a device. |
-| [`socket_send_private_device`](../../src/send.odin#L441) | Encrypt and send a message to one device, keeping its content for resends unless a resend is sending it. |
+| [`socket_send_private_device`](../../src/send.odin#L441) | Encrypt and send a message to one device, keeping its content for resends unless a resend is sending it. A retry resend carries its attempt count, `device_fanout="false"` and the receipt’s recipient. |
 | [`device_sent_message_encode`](../../src/send.odin#L648) | Wrap a payload as the DeviceSentMessage this account's other devices receive, with its messageContextInfo beside it. |
 | [`socket_send_private_devices`](../../src/send.odin#L699) | Look up the person's devices and this account's other devices, encrypt the message for each, and commit the sessions, stanza and content before writing. |
 | [`socket_send_group`](../../src/send.odin#L939) | Resolve group recipients and send or replay an encrypted outbound message. |
@@ -801,7 +802,7 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_group_distribution_encrypt`](../../src/send.odin#L1167) | Encrypt a sender-key distribution for one device and stage its session. |
 | [`socket_group_participants_prepare`](../../src/send.odin#L1204) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
 | [`socket_group_sender_stage`](../../src/send.odin#L1275) | Stage the updated sender-key record in the candidate store. |
-| [`socket_group_stanza_wire`](../../src/send.odin#L1311) | Assemble and encode the outbound encrypted group stanza. |
+| [`socket_group_stanza_wire`](../../src/send.odin#L1311) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
 | [`socket_group_stanza_encode`](../../src/send.odin#L1374) | Prepare any required device identity and encode the group stanza. |
 | [`socket_group_content_stage`](../../src/send.odin#L1418) | Stage the original message content and destination for future retry. |
 | [`socket_group_existing_send`](../../src/send.odin#L1455) | Recognize an existing message ID and replay a pending send when appropriate. |
@@ -826,8 +827,9 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_send_primary_device_message`](../../src/send.odin#L2194) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
 | [`message_stanza_extras`](../../src/send.odin#L2374) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
 | [`message_reaction`](../../src/send.odin#L2384) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
+| [`message_media`](../../src/send.odin#L2461) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
 | [`message_native_flow`](../../src/send.odin#L2420) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
-| [`stanza_extras_type`](../../src/send.odin#L2467) | Choose the stanza type: reaction, poll, or text for everything else. |
+| [`stanza_extras_type`](../../src/send.odin#L2467) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
 | [`stanza_extras_append`](../../src/send.odin#L2481) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
 
 <a id="file-src-signal-odin"></a>

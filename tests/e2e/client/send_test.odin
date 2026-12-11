@@ -179,6 +179,16 @@ private_send_reaches_every_device_of_the_person :: proc(t: ^testing.T) {
 	resend_id, _ := wa.node_attr(resend.root, "id")
 	testing.expect_value(t, resend_to, "222:2@s.whatsapp.net")
 	testing.expect_value(t, resend_id, id)
+	// Like whatsmeow and Baileys, the resend names its attempt and stays on
+	// the requesting device.
+	fanout, _ := wa.node_attr(resend.root, "device_fanout")
+	testing.expect_value(t, fanout, "false")
+	resend_enc := wa.node_child(resend.root, "enc")
+	testing.expect(t, resend_enc != nil)
+	if resend_enc != nil {
+		attempt, _ := wa.node_attr(resend_enc^, "count")
+		testing.expect_value(t, attempt, "1")
+	}
 
 	// Someone else cannot ask for it.
 	stranger_attrs := []wa.Binary_Node_Attribute{{"id", id}, {"from", "333:1@s.whatsapp.net"}, {"type", "retry"}}

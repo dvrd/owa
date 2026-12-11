@@ -1030,3 +1030,50 @@ private_fanout_addresses_hosted_devices_on_hosted_servers :: proc(t: ^testing.T)
 		testing.expect_value(t, inbound, c.domain == 128 ? "15550001:99@s.whatsapp.net" : "15550001:99@lid")
 	}
 }
+
+// Media kinds both upstreams agree on go out with type="media", including
+// inside a view-once wrapper. Text, reactions and polls keep their types.
+@(test)
+media_messages_use_the_media_stanza_type :: proc(t: ^testing.T) {
+	image := []u8{0x1a, 0x00}
+	document_message := []u8{0x3a, 0x00}
+	// viewOnceMessage (37) holding FutureProofMessage.message (1) = image.
+	wrapped := []u8{0xaa, 0x02, 0x04, 0x0a, 0x02, 0x1a, 0x00}
+	text := []u8{0x0a, 0x02, 'h', 'i'}
+	// reactionMessage (46) wins over an image beside it.
+	reaction := []u8{0xf2, 0x02, 0x00, 0x1a, 0x00}
+	cases := [?]struct {
+		protobuf: []u8,
+		type:     string,
+	} {
+		{image, "media"},
+		{document_message, "media"},
+		{wrapped, "media"},
+		{text, "text"},
+		{reaction, "reaction"},
+	}
+
+	for c in cases {
+		testing.expect_value(t, wa.stanza_extras_type(wa.message_stanza_extras(c.protobuf)), c.type)
+	}
+
+	// A group image names its media type on the skmsg as well.
+	extras := wa.message_stanza_extras(image)
+	extras.media_type = "image"
+	wire, error := wa.socket_group_stanza_wire("123@g.us", "lid", "", "3EB0IMAGE", []u8{1}, nil, nil, false, extras)
+	defer delete(wire)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	document, decode := wa.binary_node_decode(wire)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode.kind, wa.Binary_Node_Error_Kind.None)
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, kind, "media")
+	skmsg := wa.node_child(document.root, "enc")
+	testing.expect(t, skmsg != nil)
+	if skmsg != nil {
+		media_type, _ := wa.node_attr(skmsg^, "mediatype")
+		testing.expect_value(t, media_type, "image")
+	}
+}

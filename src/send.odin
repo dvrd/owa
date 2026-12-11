@@ -445,6 +445,8 @@ socket_send_private_device :: proc(
 	message_id: string = "",
 	stage_content := true,
 	extras_source: []u8 = nil,
+	retry_count := 0,
+	recipient := "",
 ) -> (
 	string,
 	Socket_Error,
@@ -538,12 +540,26 @@ socket_send_private_device :: proc(
 
 	extras := message_stanza_extras(extras_source if extras_source != nil else protobuf)
 	enc_type := "pkmsg" if kind == .Prekey else "msg"
-	enc_attrs := [3]Binary_Node_Attribute{{"v", "2"}, {"type", enc_type}, DECRYPT_FAIL_HIDE}
+	// A resend answering a retry receipt names its attempt on the enc, as
+	// whatsmeow and Baileys do.
+	count_storage: [8]u8
+	enc_attrs: [4]Binary_Node_Attribute
+	enc_attrs[0], enc_attrs[1] = {"v", "2"}, {"type", enc_type}
+	enc_count := 2
+	if extras.reaction {
+		enc_attrs[enc_count] = DECRYPT_FAIL_HIDE
+		enc_count += 1
+	}
+
+	if retry_count > 0 {
+		enc_attrs[enc_count] = {"count", fmt.bprintf(count_storage[:], "%d", retry_count)}
+		enc_count += 1
+	}
 
 	children := [5]Binary_Node {
 		{
 			tag = "enc",
-			attrs = enc_attrs[:extras.reaction ? 3 : 2],
+			attrs = enc_attrs[:enc_count],
 			content = cipher[:written],
 		},
 		{},
@@ -589,15 +605,23 @@ socket_send_private_device :: proc(
 		count = privacy_token_append(socket.store, jid, children[:], count)
 	}
 
-	attrs := [3]Binary_Node_Attribute {
-		{"id", id},
-		{"type", stanza_extras_type(extras)},
-		{"to", jid},
+	// A one-to-one retry resend goes to the requesting device only.
+	attrs: [5]Binary_Node_Attribute
+	attrs[0], attrs[1], attrs[2] = {"id", id}, {"type", stanza_extras_type(extras)}, {"to", jid}
+	attr_count := 3
+	if retry_count > 0 {
+		attrs[attr_count] = {"device_fanout", "false"}
+		attr_count += 1
+	}
+
+	if recipient != "" {
+		attrs[attr_count] = {"recipient", recipient}
+		attr_count += 1
 	}
 
 	node := Binary_Node {
 		tag = "message",
-		attrs = attrs[:],
+		attrs = attrs[:attr_count],
 		content = children[:count],
 	}
 
@@ -1336,12 +1360,24 @@ socket_group_stanza_wire :: proc(
 	[]u8,
 	Socket_Error,
 ) {
-	skmsg_attrs := [3]Binary_Node_Attribute{{"v", "2"}, {"type", "skmsg"}, DECRYPT_FAIL_HIDE}
+	// whatsmeow and Baileys both name the media type on the skmsg.
+	skmsg_attrs: [4]Binary_Node_Attribute
+	skmsg_attrs[0], skmsg_attrs[1] = {"v", "2"}, {"type", "skmsg"}
+	skmsg_count := 2
+	if extras.media_type != "" {
+		skmsg_attrs[skmsg_count] = {"mediatype", extras.media_type}
+		skmsg_count += 1
+	}
+
+	if extras.reaction {
+		skmsg_attrs[skmsg_count] = DECRYPT_FAIL_HIDE
+		skmsg_count += 1
+	}
 
 	children := [5]Binary_Node {
 		{
 			tag = "enc",
-			attrs = skmsg_attrs[:extras.reaction ? 3 : 2],
+			attrs = skmsg_attrs[:skmsg_count],
 			content = ciphertext,
 		},
 		{tag = "participants", content = participant_nodes[:]},
@@ -1642,6 +1678,8 @@ socket_group_dispatch :: proc(
 		delete(id)
 	}
 
+	group_extras := message_stanza_extras(protobuf)
+	group_extras.media_type = media_type
 	wire, wire_error := socket_group_stanza_encode(
 		socket,
 		group,
@@ -1650,7 +1688,7 @@ socket_group_dispatch :: proc(
 		id,
 		ciphertext,
 		participants,
-		message_stanza_extras(protobuf),
+		group_extras,
 	)
 	if wire_error.kind != .None {
 		return "", wire_error
@@ -2394,6 +2432,8 @@ Stanza_Extras :: struct {
 	poll_type:   string, // "creation" or "vote"
 	native_flow: bool, // an interactive message with native flow buttons
 	reaction:    bool, // a reactionMessage or an encReactionMessage
+	media:       bool, // a kind both upstreams send with type="media"
+	media_type:  string, // the caller's mediatype, carried on a group skmsg
 }
 
 Stanza_Extra_Nodes :: struct {
@@ -2409,7 +2449,47 @@ message_stanza_extras :: proc(protobuf: []u8) -> Stanza_Extras {
 		poll_type = message_poll_type(protobuf),
 		native_flow = message_native_flow(protobuf, 0),
 		reaction = message_reaction(protobuf, 0),
+		media = message_media(protobuf, 0),
 	}
+}
+
+// Reports a message kind that whatsmeow (getMediaTypeFromMessage) and Baileys
+// (getMediaType) both send with type="media": image, contact, document,
+// audio, video, contacts array, sticker, product, list, order, list,
+// buttons and native flow responses, at the top level or inside the
+// wrappers a message may travel in.
+message_media :: proc(src: []u8, depth: int) -> bool {
+	if depth > MAX_MESSAGE_NESTING {
+		return false
+	}
+
+	at := 0
+
+	for at < len(src) {
+		field, e := protobuf_field_read(src, &at)
+		if e != .None {
+			return false
+		}
+
+		if field.wire_type != 2 {
+			continue
+		}
+
+		switch field.number {
+		case 3, 4, 7, 8, 9, 13, 26, 30, 36, 38, 39, 43, 48:
+			return true
+
+		case 37, 40, 53, 55, 59:
+			inner, found := poll_wrapped_message(field.data)
+			if !found {
+				return false
+			}
+
+			return message_media(inner, depth + 1)
+		}
+	}
+
+	return false
 }
 
 // Reports a Message.reactionMessage (46) or encReactionMessage (56), at the
@@ -2504,6 +2584,10 @@ stanza_extras_type :: proc(extras: Stanza_Extras) -> string {
 
 	if extras.poll_type != "" {
 		return "poll"
+	}
+
+	if extras.media {
+		return "media"
 	}
 
 	return "text"

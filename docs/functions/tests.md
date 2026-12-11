@@ -782,6 +782,7 @@
 
 <a id="file-tests-unit-send-test-odin"></a>
 | [`unsupported_sender_message_is_acknowledged_without_receipt`](../../tests/unit/receive_test.odin#L2326) | Acknowledge messages from unsupported servers once without receipt or chat state, and keep failing malformed and hosted senders. |
+| [`unavailable_placeholder_is_acknowledged_without_a_delivery_receipt`](../../tests/unit/receive_test.odin#L2392) | Acknowledge an unavailable placeholder with one ACK and no delivery receipt. |
 
 ## tests/unit/send_test.odin
 
@@ -798,6 +799,7 @@
 <a id="file-tests-unit-signal-test-odin"></a>
 | [`group_device_fanout_leaves_hosted_devices_out`](../../tests/unit/send_test.odin#L921) | Leave hosted devices out of group fan-out and keep them for private sends. |
 | [`private_fanout_addresses_hosted_devices_on_hosted_servers`](../../tests/unit/send_test.odin#L964) | Address hosted devices as AD_JID 128 or 129 while keeping their Signal session under the inbound address. |
+| [`media_messages_use_the_media_stanza_type`](../../tests/unit/send_test.odin#L1037) | Send media kinds with type media, keep text, reaction and poll types, and name the media type on a group skmsg. |
 
 ## tests/unit/signal_test.odin
 
