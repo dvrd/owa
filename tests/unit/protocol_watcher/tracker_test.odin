@@ -646,3 +646,119 @@ tracker_updates_render_readable_investigation_and_immutable_links :: proc(t: ^te
 tracker_wrong_v2_identity_or_foreign_repo_is_not_coverage :: proc(t: ^testing.T) {
 	tracker_cases(t, ".test_wrong_v2_identity_or_foreign_repo_is_not_coverage")
 }
+
+BASELINE_RUN :: "https://github.com/dvrd/owa/actions/runs/1"
+EARLIER_COMMIT :: "1111111111111111111111111111111111111111"
+HEAD_COMMIT :: "2222222222222222222222222222222222222222"
+
+baseline_finding :: proc(source, repository, path, reference_commit, kind: string, targets: ..string) -> w.Value {
+	reference := w.digest(transmute([]u8)string("reference"), true)
+	current := w.digest(transmute([]u8)string("current"), true)
+	local_targets := make(j.Array)
+
+	for target in targets {
+		append(&local_targets, w.object({"path", w.text(target)}, {"sha256", w.text(w.sha256(transmute([]u8)target))}))
+	}
+
+	return w.object(
+		{"id", w.text(w.change_identity(repository, path, reference, current))},
+		{"source", w.text(source)},
+		{"repository", w.text(repository)},
+		{"path", w.text(path)},
+		{"reference", reference},
+		{"current", current},
+		{"reference_commit", w.text(reference_commit)},
+		{"head_commit", w.text(HEAD_COMMIT)},
+		{"assessment", w.object({"kind", w.text(kind)}, {"local_targets", w.Value(local_targets)})},
+	)
+}
+
+baseline_coverage :: proc(findings: ..w.Value) -> (w.Value, w.Failure) {
+	entries := make(j.Array)
+
+	for finding in findings {
+		append(&entries, finding)
+	}
+
+	body, failure := w.machine_section(entries, BASELINE_RUN)
+	if failure != nil {
+		return w.null(), failure
+	}
+
+	return w.v2_coverage(body, "")
+}
+
+@(test)
+tracker_earlier_baseline_findings_stay_history :: proc(t: ^testing.T) {
+	arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&arena)
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+
+	// A target the owner map dropped, recorded against an earlier reference.
+	renamed := baseline_finding(
+		"whatsmeow",
+		"tulir/whatsmeow",
+		"client.go",
+		EARLIER_COMMIT,
+		"SPIKE",
+		"socket.odin",
+		"connection.odin",
+	)
+	// A path the manifest no longer monitors.
+	moved := baseline_finding(
+		"baileys",
+		"WhiskeySockets/Baileys",
+		"src/Retired/socket.ts",
+		EARLIER_COMMIT,
+		"SPIKE",
+		"socket.odin",
+	)
+
+	coverage, failure := baseline_coverage(renamed, moved)
+	testing.expect_value(t, failure, nil)
+	testing.expect(t, w.equal(w.get(coverage, w.str(w.get(renamed, "id"))), renamed))
+	testing.expect(t, w.equal(w.get(coverage, w.str(w.get(moved, "id"))), moved))
+}
+
+@(test)
+tracker_earlier_baseline_findings_keep_structure :: proc(t: ^testing.T) {
+	arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&arena)
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+
+	foreign_repository := baseline_finding("whatsmeow", "WhiskeySockets/Baileys", "client.go", EARLIER_COMMIT, "SPIKE")
+	_, failure := baseline_coverage(foreign_repository)
+	testing.expect_value(t, failure, "LINEAR_V2_INVALID")
+
+	no_action := baseline_finding("whatsmeow", "tulir/whatsmeow", "client.go", EARLIER_COMMIT, "NO_ACTION")
+	_, failure = baseline_coverage(no_action)
+	testing.expect_value(t, failure, "LINEAR_V2_INVALID")
+
+	short_commit := baseline_finding("whatsmeow", "tulir/whatsmeow", "client.go", "1111", "SPIKE")
+	_, failure = baseline_coverage(short_commit)
+	testing.expect_value(t, failure, "LINEAR_V2_INVALID")
+}
+
+@(test)
+tracker_current_baseline_findings_follow_owner_map :: proc(t: ^testing.T) {
+	arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&arena)
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+
+	current := baseline_finding(
+		"whatsmeow",
+		"tulir/whatsmeow",
+		"client.go",
+		w.reference_commit("whatsmeow"),
+		"SPIKE",
+		"connection.odin",
+	)
+	_, failure := baseline_coverage(current)
+	testing.expect_value(t, failure, "LINEAR_V2_INVALID")
+}
