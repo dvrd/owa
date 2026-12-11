@@ -51,6 +51,10 @@ socket_process_node :: proc(socket: ^Socket, node: Binary_Node) -> (Socket_Event
 			return {}, e
 		}
 
+		if e := socket_privacy_token_notification(socket, node); e.kind != .None {
+			return {}, e
+		}
+
 		// A transport ACK does not answer a call. Preserve its node for waiters.
 		if e := socket_acknowledge(socket, node); e.kind != .None {
 			return {}, e
@@ -70,12 +74,16 @@ socket_message_receipts_send :: proc(
 	event: Socket_Event,
 	history_receipt: bool,
 ) -> Socket_Error {
-	if e := socket_send_delivery_receipt(socket, node); e.kind != .None {
-		if event.message != nil {
-			socket_message_destroy(event.message)
-		}
+	// The server stands in for a message this device cannot receive. whatsmeow
+	// and Baileys only acknowledge it: nothing was delivered to receipt.
+	if !message_unavailable(node) {
+		if e := socket_send_delivery_receipt(socket, node); e.kind != .None {
+			if event.message != nil {
+				socket_message_destroy(event.message)
+			}
 
-		return e
+			return e
+		}
 	}
 
 	if history_receipt {
@@ -99,6 +107,16 @@ socket_message_receipts_send :: proc(
 	return {}
 }
 
+// An <unavailable> placeholder carries no ciphertext.
+message_unavailable :: proc(node: Binary_Node) -> bool {
+	if _, found := pairing_node_child(node, "unavailable"); !found {
+		return false
+	}
+
+	_, encrypted := pairing_node_child(node, "enc")
+	return !encrypted
+}
+
 socket_message_node_process :: proc(
 	socket: ^Socket,
 	node: Binary_Node,
@@ -112,6 +130,15 @@ socket_message_node_process :: proc(
 		// Status updates can arrive in the offline batch before login
 		// finishes. Acknowledge transport delivery without exposing them
 		// as chat messages or sending a viewed/read receipt.
+		return {}, socket_acknowledge(socket, node)
+	}
+
+	if message_sender_unsupported(from) {
+		// Newsletters, bots, broadcast lists and interop senders are never
+		// processed. Unacknowledged, the server would redeliver them on every
+		// connection, so acknowledge transport delivery without a receipt.
+		log.info("WhatsApp message from an unsupported sender acknowledged:", from)
+
 		return {}, socket_acknowledge(socket, node)
 	}
 
@@ -342,6 +369,26 @@ socket_process_message :: proc(
 		var_payload,
 		own,
 	)
+}
+
+// Reports a well-formed user@server sender on a server this library does not
+// handle. Users, LIDs and groups are handled. Hosted senders are not reported:
+// whatsmeow processes them under the user servers. Malformed senders are not
+// reported either, so their stanzas still fail as protocol errors.
+message_sender_unsupported :: proc(from: string) -> bool {
+	at := strings.last_index_byte(from, '@')
+	if at <= 0 || at == len(from) - 1 || len(from) > 128 {
+		return false
+	}
+
+	switch from[at + 1:] {
+	case "s.whatsapp.net", "lid", "g.us", "c.us":
+		return false
+	case "newsletter", "bot", "broadcast", "msgr", "interop":
+		return true
+	}
+
+	return false
 }
 
 socket_message_route_decode :: proc(node: Binary_Node) -> (string, string, string, Socket_Error) {
@@ -2973,6 +3020,10 @@ socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_E
 		delete(plaintext)
 	}
 
+	raw_recipient, _ := node_attr(receipt, "recipient")
+	recipient := strings.clone(raw_recipient)
+	defer delete(recipient)
+
 	new_id, err := socket_send_private_device(
 		socket,
 		requester,
@@ -2980,6 +3031,8 @@ socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_E
 		id,
 		stage_content = false,
 		extras_source = payload,
+		retry_count = int(count),
+		recipient = recipient,
 	)
 	delete(new_id)
 

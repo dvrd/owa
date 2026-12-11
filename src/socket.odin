@@ -2,9 +2,9 @@ package whatsapp
 
 import "core:crypto"
 import "core:fmt"
+import "core:log"
 import "core:mem"
 import "core:os"
-import "core:strconv"
 import "core:sync"
 import "core:time"
 import "shared:surf"
@@ -197,6 +197,11 @@ Socket :: struct {
 	pending_media_retry:         [dynamic]Binary_Document,
 	last_error:                  Socket_Error,
 	last_prune:                  time.Time,
+	// Between offline_preview and the offline end marker, the server sends one
+	// batch per offline_batch request and holds the rest, live stanzas included.
+	offline_catchup:             bool,
+	offline_received:            int, // offline stanzas since the last request
+	offline_last:                time.Time,
 }
 
 socket_connect :: proc(
@@ -413,6 +418,8 @@ socket_close :: proc(socket: ^Socket) {
 	socket_inbox_outstanding_clear(socket)
 	socket.provision_stage = .None
 	socket.provision_deadline = {}
+	socket.offline_catchup = false
+	socket.offline_received = 0
 
 	socket.phase = .Closed
 }
@@ -444,6 +451,14 @@ socket_tick :: proc(socket: ^Socket, now: time.Time) -> (Socket_Event, Socket_Er
 	   socket.query_depth == 0 &&
 	   (socket.last_prune == (time.Time{}) || time.diff(socket.last_prune, now) > time.Hour) {
 		if e := socket_prune_state(socket, now); e.kind != .None {
+			return {}, e
+		}
+	}
+
+	if socket.offline_catchup &&
+	   socket.offline_received > 0 &&
+	   time.diff(socket.offline_last, now) >= OFFLINE_BATCH_DEBOUNCE {
+		if e := socket_offline_batch_request(socket); e.kind != .None {
 			return {}, e
 		}
 	}
@@ -532,6 +547,10 @@ socket_receive_inner :: proc(socket: ^Socket) -> (Socket_Event, Socket_Error) {
 	case .Login_Accepted:
 		return socket_login_provision_start(socket, event)
 	case .Node:
+		if e := socket_offline_note(socket, event.node); e.kind != .None {
+			return {}, e
+		}
+
 		if socket.provision_stage != .None {
 			id, _ := node_attr(event.node, "id")
 
@@ -625,6 +644,36 @@ socket_provision :: proc(socket: ^Socket, node: Binary_Node) -> (Socket_Event, S
 	}
 }
 
+// Prepares the next upload, retrying keys the server has not confirmed, and
+// writes it. Failures are returned unrecorded; callers decide how to fail.
+socket_prekey_upload_start :: proc(socket: ^Socket) -> Socket_Error {
+	buffer: [65536]u8
+	id := socket_next_iq_id(socket, socket.provision_id[:])
+	socket.provision_id_size = len(id)
+	upload_err :=
+		socket.prekeys.pending_count > 0 \
+			? prekey_upload_retry(socket.prekeys, id) \
+			: prekey_upload_prepare(socket.prekeys, id)
+
+	if upload_err.kind != .None {
+		return {kind = .Prekey_Failed, prekey = upload_err}
+	}
+
+	if e := prekey_store_save(socket.config.prekey_path, socket.prekeys); e.kind != .None {
+		return {kind = .Prekey_Failed, prekey = e}
+	}
+
+	n, e := prekey_upload_encode(buffer[:], socket.prekeys, &socket.auth.credentials)
+
+	if e.kind != .None {
+		return {kind = .Prekey_Failed, prekey = e}
+	}
+
+	socket.provision_stage = .Upload
+
+	return socket_provision_write(socket, buffer[:n])
+}
+
 socket_provision_count :: proc(
 	socket: ^Socket,
 	node: Binary_Node,
@@ -632,7 +681,6 @@ socket_provision_count :: proc(
 	Socket_Event,
 	Socket_Error,
 ) {
-	buffer: [65536]u8
 	count, err := decode_prekey_count_response(
 		node,
 		cast(string)socket.provision_id[:socket.provision_id_size],
@@ -643,29 +691,11 @@ socket_provision_count :: proc(
 	}
 
 	if count <= PREKEY_SERVER_MIN_COUNT || socket.prekeys.pending_count > 0 {
-		id := socket_next_iq_id(socket, socket.provision_id[:])
-		socket.provision_id_size = len(id)
-		upload_err :=
-			socket.prekeys.pending_count > 0 \
-				? prekey_upload_retry(socket.prekeys, id) \
-				: prekey_upload_prepare(socket.prekeys, id)
-
-		if upload_err.kind != .None {
-			return {}, socket_fail(socket, {kind = .Prekey_Failed, prekey = upload_err})
+		if e := socket_prekey_upload_start(socket); e.kind != .None {
+			return {}, socket_fail(socket, e)
 		}
 
-		if e := prekey_store_save(socket.config.prekey_path, socket.prekeys); e.kind != .None {
-			return {}, socket_fail(socket, {kind = .Prekey_Failed, prekey = e})
-		}
-
-		n, e := prekey_upload_encode(buffer[:], socket.prekeys, &socket.auth.credentials)
-
-		if e.kind != .None {
-			return {}, socket_fail(socket, {kind = .Prekey_Failed, prekey = e})
-		}
-
-		socket.provision_stage = .Upload
-		return {}, socket_provision_write(socket, buffer[:n])
+		return {}, {}
 	}
 
 	if socket.phase == .Online {
@@ -948,25 +978,63 @@ socket_read :: proc(socket: ^Socket) -> (Socket_Event, Socket_Error) {
 // Existing callers of socket_receive also receive events queued by synchronous queries.
 socket_receive :: socket_read
 
+OFFLINE_BATCH_SIZE :: 100
+OFFLINE_BATCH_DEBOUNCE :: 100 * time.Millisecond
+
+// Asks for the next offline batch, as WA Web (WAWebOfflineHandler) does after
+// each batch until the offline end marker arrives.
+socket_offline_batch_request :: proc(socket: ^Socket) -> Socket_Error {
+	socket.offline_received = 0
+	buffer: [512]u8
+	n, e := binary_node_encode(
+		buffer[:],
+		{
+			tag = "ib",
+			content = []Binary_Node {
+				{tag = "offline_batch", attrs = []Binary_Node_Attribute{{"count", "100"}}},
+			},
+		},
+	)
+
+	if e.kind != .None {
+		return {kind = .Binary_Failed, binary = e}
+	}
+
+	return socket_write(socket, buffer[:n])
+}
+
+// Counts a stanza of the offline catch-up. A full batch asks for the next at
+// once; a shorter one is asked for by socket_tick after OFFLINE_BATCH_DEBOUNCE.
+socket_offline_note :: proc(socket: ^Socket, node: Binary_Node) -> Socket_Error {
+	if !socket.offline_catchup {
+		return {}
+	}
+
+	if _, offline := node_attr(node, "offline"); !offline {
+		return {}
+	}
+
+	socket.offline_received += 1
+	socket.offline_last = time.now()
+
+	if socket.offline_received >= OFFLINE_BATCH_SIZE {
+		return socket_offline_batch_request(socket)
+	}
+
+	return {}
+}
+
 socket_control_node :: proc(socket: ^Socket, node: Binary_Node) -> Socket_Error {
 	if node.tag == "ib" {
 		if _, found := pairing_node_child(node, "offline_preview"); found {
-			buffer: [512]u8
-			n, e := binary_node_encode(
-				buffer[:],
-				{
-					tag = "ib",
-					content = []Binary_Node {
-						{tag = "offline_batch", attrs = []Binary_Node_Attribute{{"count", "100"}}},
-					},
-				},
-			)
+			socket.offline_catchup = true
 
-			if e.kind != .None {
-				return {kind = .Binary_Failed, binary = e}
-			}
+			return socket_offline_batch_request(socket)
+		}
 
-			return socket_write(socket, buffer[:n])
+		if _, found := pairing_node_child(node, "offline"); found {
+			socket.offline_catchup = false
+			socket.offline_received = 0
 		}
 	}
 
@@ -981,29 +1049,23 @@ socket_control_node :: proc(socket: ^Socket, node: Binary_Node) -> Socket_Error 
 		return {}
 	}
 
-	count, found := pairing_node_child(node, "count")
+	_, found := pairing_node_child(node, "count")
 	if !found {
 		return {}
 	}
 
-	value, _ := node_attr(count^, "value")
-	n, valid := strconv.parse_uint(value, 10)
-	if !valid || n >= PREKEY_SERVER_MIN_COUNT {
+	// The server decides when its pool is low: like WA Web (WAWebHandlePreKeyLow),
+	// any <count> starts an upload without reading the value. Keys leave the
+	// local store only once a peer uses them, so a full store skips this
+	// refill instead of closing the connection.
+	e := socket_prekey_upload_start(socket)
+	if e.kind == .Prekey_Failed && (e.prekey.kind == .Store_Full || e.prekey.kind == .ID_Exhausted) {
+		log.warn("WhatsApp prekey refill skipped:", e.prekey.kind)
+
 		return {}
 	}
 
-	id := socket_next_iq_id(socket, socket.provision_id[:])
-	socket.provision_id_size = len(id)
-	buffer: [1024]u8
-	size, e := prekey_count_query_encode(buffer[:], id)
-
-	if e.kind != .None {
-		return {kind = .Prekey_Failed, prekey = e}
-	}
-
-	socket.provision_stage = .Count
-
-	return socket_provision_write(socket, buffer[:size])
+	return e
 }
 
 // Surf retains a partial WebSocket message across polls so the owner can

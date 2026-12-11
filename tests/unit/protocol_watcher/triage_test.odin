@@ -7,6 +7,7 @@ import j "core:encoding/json"
 import "core:fmt"
 import "core:mem"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 
@@ -297,4 +298,49 @@ reviewed_contract_paths_follow_the_watcher_directory :: proc(t: ^testing.T) {
 	testing.expect_value(t, missing, "CONTRACT_FILE")
 	_, outside := w.approved_metadata(w.null(), root, "tools/protocol_watcher/src/missing.json")
 	testing.expect_value(t, outside, "CONTRACT_PATH")
+}
+
+// The shipped manifest is what the daily triage reads, not the fixtures' pinned
+// baseline: every monitored path needs an owner, and Baileys' monorepo paths
+// keep the owners of the paths they replaced.
+@(test)
+triage_shipped_manifest_paths_have_owners :: proc(t: ^testing.T) {
+	arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&arena)
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+	manifest, failure := w.manifest_read(#load("../../../tools/protocol_watcher/sources.json"))
+	testing.expect_value(t, failure, nil)
+
+	for source in w.items(w.get(manifest, "sources")) {
+		testing.expect(t, w.hex_valid(w.str(w.get(source, "reference_commit")), 40))
+
+		for path in w.items(w.get(source, "paths")) {
+			_, bound := w.owner_for(w.str(w.get(source, "name")), w.str(path))
+			testing.expectf(t, bound, "%s has no owner", w.str(path))
+		}
+	}
+
+	moved := [?][2]string {
+		{"src/Socket/socket.ts", "packages/baileys/src/Socket/socket.ts"},
+		{"src/Socket/messages-send.ts", "packages/baileys/src/Socket/messages-send.ts"},
+		{"src/Socket/messages-recv.ts", "packages/baileys/src/Socket/messages-recv.ts"},
+		{"src/Utils/validate-connection.ts", "packages/baileys/src/Utils/validate-connection.ts"},
+		{"src/Utils/noise-handler.ts", "packages/baileys/src/Utils/noise-handler.ts"},
+		{"src/Defaults/baileys-version.json", "packages/baileys/src/Defaults/baileys-version.json"},
+		{"src/WABinary/constants.ts", "packages/baileys/src/WABinary/constants.ts"},
+		{"src/WABinary/constants.ts", "packages/proto/data/binary.json"},
+		{"WAProto/WAProto.proto", "packages/proto/WAProto.proto"},
+	}
+
+	for pair in moved {
+		old, _ := w.owner_for("baileys", pair[0])
+		next, _ := w.owner_for("baileys", pair[1])
+		testing.expectf(t, slice.equal(old.targets, next.targets), "%s keeps %s's owners", pair[1], pair[0])
+	}
+
+	testing.expect(t, w.dictionary_path("src/WABinary/constants.ts"))
+	testing.expect(t, w.dictionary_path("packages/baileys/src/WABinary/constants.ts"))
+	testing.expect(t, !w.dictionary_path("packages/proto/data/binary.json"))
 }

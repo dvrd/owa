@@ -1,9 +1,11 @@
 package whatsapp_test
 
 import wire_frames "../../fixtures/message_transport"
+import test_fixtures "../../fixtures/client"
 import "core:crypto"
 import "core:crypto/x25519"
 import "core:encoding/hex"
+import "core:fmt"
 import "core:testing"
 import "core:time"
 import "shared:surf"
@@ -354,4 +356,180 @@ ordinary_response_timeout_fails_the_socket :: proc(t: ^testing.T) {
 	testing.expect(t, !peer.failed)
 	testing.expect_value(t, peer.socket.phase, wa.Socket_Phase.Failed)
 	testing.expect_value(t, peer.socket.last_error.kind, wa.Socket_Error_Kind.Query_Timeout)
+}
+
+// Returns the only stanza written since the wire was last cleared, then clears it.
+offline_written :: proc(f: ^test_fixtures.Negative_Ack_Fixture, wire: ^test_fixtures.Send_Id_Wire) -> (string, bool) {
+	if wire.used == 0 {
+		return "", false
+	}
+
+	plain: [2048]u8
+	encoded := test_fixtures.send_id_wire_plain(wire, plain[:])
+	document, decode := wa.binary_node_decode(transmute([]u8)encoded)
+	assert(decode.kind == .None)
+	defer wa.binary_document_destroy(&document)
+
+	batch, found := wa.pairing_node_child(document.root, "offline_batch")
+	count := ""
+	if found {
+		count, _ = wa.node_attr(batch^, "count")
+	}
+
+	wire.used = 0
+	f.socket.client.noise.write_counter = 0
+
+	return count, document.root.tag == "ib" && found
+}
+
+@(test)
+socket_offline_catchup_requests_batches_until_end_marker :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&f.socket, &wire)
+	preview := []wa.Binary_Node{{tag = "offline_preview", attrs = {{"count", "250"}}}}
+	testing.expect_value(t, wa.socket_control_node(&f.socket, {tag = "ib", content = preview}).kind, .None)
+	count, requested := offline_written(f, &wire)
+	testing.expect(t, requested && count == "100", "offline_preview requests the first batch")
+
+	// A full batch asks for the next one at once.
+	stanza := wa.Binary_Node {
+		tag   = "message",
+		attrs = {{"id", "offline-1"}, {"offline", "1"}},
+	}
+
+	for _ in 0 ..< wa.OFFLINE_BATCH_SIZE - 1 {
+		testing.expect_value(t, wa.socket_offline_note(&f.socket, stanza).kind, .None)
+	}
+
+	testing.expect_value(t, wire.used, 0)
+	testing.expect_value(t, wa.socket_offline_note(&f.socket, stanza).kind, .None)
+	_, requested = offline_written(f, &wire)
+	testing.expect(t, requested, "the 100th offline stanza requests the next batch")
+
+	// A shorter batch is asked for once no offline stanza arrived for the debounce.
+	testing.expect_value(t, wa.socket_offline_note(&f.socket, stanza).kind, .None)
+	live := wa.Binary_Node {
+		tag   = "message",
+		attrs = {{"id", "live-1"}},
+	}
+
+	testing.expect_value(t, wa.socket_offline_note(&f.socket, live).kind, .None)
+	testing.expect_value(t, f.socket.offline_received, 1)
+	now := f.socket.offline_last
+	f.socket.session = {
+		client = &f.socket.client,
+		auth = &f.auth,
+		phase = .Login_Accepted,
+		config = {keepalive_interval = time.Hour},
+		last_received = now,
+		next_ping = time.time_add(now, time.Hour),
+	}
+
+	f.socket.last_prune = now
+	_, tick := wa.socket_tick(&f.socket, time.time_add(now, wa.OFFLINE_BATCH_DEBOUNCE - time.Millisecond))
+	testing.expect_value(t, tick.kind, .None)
+	testing.expect_value(t, wire.used, 0)
+	_, tick = wa.socket_tick(&f.socket, time.time_add(now, wa.OFFLINE_BATCH_DEBOUNCE))
+	testing.expect_value(t, tick.kind, .None)
+	_, requested = offline_written(f, &wire)
+	testing.expect(t, requested, "a quiet partial batch requests the next one")
+	_, tick = wa.socket_tick(&f.socket, time.time_add(now, time.Second))
+	testing.expect_value(t, tick.kind, .None)
+	testing.expect_value(t, wire.used, 0)
+
+	// The end marker stops the catch-up.
+	end := []wa.Binary_Node{{tag = "offline", attrs = {{"count", "201"}}}}
+	testing.expect_value(t, wa.socket_control_node(&f.socket, {tag = "ib", content = end}).kind, .None)
+	testing.expect(t, !f.socket.offline_catchup)
+
+	for _ in 0 ..< wa.OFFLINE_BATCH_SIZE {
+		testing.expect_value(t, wa.socket_offline_note(&f.socket, stanza).kind, .None)
+	}
+
+	testing.expect_value(t, wire.used, 0)
+	wa.socket_close(&f.socket)
+}
+
+@(test)
+socket_encrypt_count_notification_uploads_prekeys_at_any_count :: proc(t: ^testing.T) {
+	for value in ([]string{"3", "20", "812"}) {
+		f := test_fixtures.negative_ack_fixture()
+		defer test_fixtures.negative_ack_destroy(f)
+
+		credentials, credentials_error := wa.device_credentials_generate()
+		assert(credentials_error == .None)
+		f.auth.credentials = credentials
+		defer wa.device_credentials_clear(&f.auth.credentials)
+
+		assert(wa.prekey_store_init(&f.prekeys, &f.auth.credentials).kind == .None)
+		defer wa.prekey_store_clear(&f.prekeys)
+
+		prekey_path := fmt.aprintf("%s/prekeys", f.directory)
+		defer delete(prekey_path)
+
+		f.socket.config.prekey_path = prekey_path
+		wire: test_fixtures.Send_Id_Wire
+		test_fixtures.send_id_wire_connect(&f.socket, &wire)
+		count := []wa.Binary_Node{{tag = "count", attrs = {{"value", value}}}}
+		notification := wa.Binary_Node {
+			tag     = "notification",
+			attrs   = {{"type", "encrypt"}, {"from", "s.whatsapp.net"}, {"id", "prekey-low"}},
+			content = count,
+		}
+
+		error := wa.socket_control_node(&f.socket, notification)
+		testing.expectf(t, error.kind == .None, "count %s: %v", value, error)
+		testing.expectf(t, f.socket.provision_stage == .Upload, "count %s must start an upload", value)
+		testing.expect(t, wire.used > 0)
+		wa.socket_close(&f.socket)
+	}
+}
+
+// Keys leave the store only once a peer uses them. A refill that cannot fit
+// is skipped, and the connection stays open.
+@(test)
+socket_encrypt_count_notification_skips_refill_when_store_full :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	credentials, credentials_error := wa.device_credentials_generate()
+	assert(credentials_error == .None)
+	f.auth.credentials = credentials
+	defer wa.device_credentials_clear(&f.auth.credentials)
+
+	assert(wa.prekey_store_init(&f.prekeys, &f.auth.credentials).kind == .None)
+	defer wa.prekey_store_clear(&f.prekeys)
+
+	for _ in 0 ..< wa.MAX_STORED_PREKEYS / wa.MAX_PREKEY_UPLOAD_COUNT {
+		assert(wa.prekey_store_generate(&f.prekeys, wa.MAX_PREKEY_UPLOAD_COUNT).kind == .None)
+	}
+
+	// Published keys are not reused for an upload, so a refill must generate.
+	for &key in f.prekeys.keys[:f.prekeys.count] {
+		key.status = .Published
+	}
+
+	prekey_path := fmt.aprintf("%s/prekeys", f.directory)
+	defer delete(prekey_path)
+
+	f.socket.config.prekey_path = prekey_path
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&f.socket, &wire)
+	count := []wa.Binary_Node{{tag = "count", attrs = {{"value", "4"}}}}
+	notification := wa.Binary_Node {
+		tag     = "notification",
+		attrs   = {{"type", "encrypt"}, {"from", "s.whatsapp.net"}, {"id", "prekey-low"}},
+		content = count,
+	}
+
+	error := wa.socket_control_node(&f.socket, notification)
+	testing.expectf(t, error.kind == .None, "%v", error)
+	testing.expect_value(t, f.socket.provision_stage, .None)
+	testing.expect_value(t, f.socket.phase, .Online)
+	testing.expect_value(t, wire.used, 0)
+	testing.expect_value(t, f.prekeys.count, wa.MAX_STORED_PREKEYS)
+	wa.socket_close(&f.socket)
 }

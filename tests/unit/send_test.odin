@@ -5,6 +5,7 @@ import "core:crypto"
 import "core:fmt"
 import "core:mem"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 import "core:time"
@@ -622,6 +623,10 @@ private_text_existing_session_commits_before_it_writes :: proc(t: ^testing.T) {
 	jid := "222:1@s.whatsapp.net"
 	message_id := "private-text-1"
 	group_partial_session_install(&fixture.store, jid)
+	// This bucket's privacy token was already issued, so the send is the only write.
+	issued: [16]u8
+	record, _ := wa.privacy_token_encode(issued[:], {sender_timestamp = time.to_unix_seconds(time.now())})
+	assert(wa.state_store_set(&fixture.store, .Privacy_Token, "222@s.whatsapp.net", record).kind == .None)
 	probe := Private_Text_Probe {
 		store = &fixture.store,
 		id = message_id,
@@ -912,4 +917,163 @@ private_native_flow_stanza_carries_the_biz_child :: proc(t: ^testing.T) {
 	kind, _ := wa.node_attr(document.root, "type")
 	testing.expect_value(t, kind, "text")
 	native_flow_biz_expect(t, document.root)
+}
+
+// Hosted (business API) devices live on the hosted servers and take no sender
+// key distribution, so group sends leave them out; private sends address them
+// on the hosted servers.
+@(test)
+group_device_fanout_leaves_hosted_devices_out :: proc(t: ^testing.T) {
+	storage := []wa.Remote_Device {
+		{user_jid = "15550001@s.whatsapp.net", id = 0},
+		{user_jid = "15550001@s.whatsapp.net", id = 99, is_hosted = true},
+		{user_jid = "15550001@s.whatsapp.net", id = 2},
+	}
+
+	for skip in ([]bool{true, false}) {
+		devices := make([dynamic]string)
+		defer {
+			for device in devices {
+				delete(device)
+			}
+
+			delete(devices)
+		}
+
+		error := wa.socket_group_devices_append(
+			storage,
+			&devices,
+			"15559999@s.whatsapp.net",
+			"",
+			false,
+			skip_hosted = skip,
+		)
+		testing.expect_value(t, error.kind, .None)
+
+		if skip {
+			testing.expect_value(t, len(devices), 2)
+			testing.expect(t, !slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
+		} else {
+			testing.expect_value(t, len(devices), 3)
+			testing.expect(t, slice.contains(devices[:], "15550001:99@hosted"))
+			testing.expect(t, !slice.contains(devices[:], "15550001:99@s.whatsapp.net"))
+		}
+	}
+}
+
+// A hosted device is addressed on the hosted servers on the wire (AD_JID
+// domain 128 or 129), while its Signal session stays under the address
+// inbound stanzas decode to, so both directions share one session.
+@(test)
+private_fanout_addresses_hosted_devices_on_hosted_servers :: proc(t: ^testing.T) {
+	cases := [?]struct {
+		user, wire, canonical: string,
+		domain:                u8,
+	} {
+		{"15550001@s.whatsapp.net", "15550001:99@hosted", "15550001:99@s.whatsapp.net", 128},
+		{"15550001@lid", "15550001:99@hosted.lid", "15550001:99@lid", 129},
+	}
+
+	for c in cases {
+		fixture := private_text_fixture()
+		defer private_text_fixture_destroy(fixture)
+
+		buffer: [128]u8
+		jid, jid_error := wa.remote_device_jid(buffer[:], {user_jid = c.user, id = 99, is_hosted = true})
+		testing.expect_value(t, jid_error.kind, wa.Device_Error_Kind.None)
+		testing.expect_value(t, jid, c.wire)
+		address, address_error := wa.socket_signal_address(&fixture.socket, jid)
+		testing.expect_value(t, address_error.kind, wa.Socket_Error_Kind.None)
+		testing.expect_value(t, address, c.canonical)
+		delete(address)
+
+		group_partial_session_install(&fixture.store, c.canonical)
+		session_before, _ := wa.state_store_get(&fixture.store, .Session, c.canonical)
+		before := slice.clone(session_before)
+		defer delete(before)
+
+		candidate: wa.State_Store
+		defer wa.state_store_clear(&candidate)
+
+		testing.expect_value(t, wa.socket_store_clone(&candidate, &fixture.store).kind, wa.Socket_Error_Kind.None)
+		staged := wa.Socket {
+			store = &candidate,
+		}
+
+		devices := []string{jid}
+		padded := []u8{1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8}
+		part, error := wa.socket_group_participants_prepare(&fixture.socket, &staged, devices, padded, "")
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		defer wa.socket_group_participants_destroy(&part)
+
+		if error.kind != .None {
+			continue
+		}
+
+		participant, _ := wa.node_attr(part.participant_nodes[0], "jid")
+		testing.expect_value(t, participant, c.wire)
+		session_after, found := wa.state_store_get(&candidate, .Session, c.canonical)
+		testing.expect(t, found && !bytes.equal(session_after, before))
+		_, wire_keyed := wa.state_store_get(&candidate, .Session, c.wire)
+		testing.expect(t, !wire_keyed)
+		encoded: [4096]u8
+		attrs := []wa.Binary_Node_Attribute{{"jid", c.wire}}
+		size, encode_error := wa.binary_node_encode(encoded[:], {tag = "to", attrs = attrs})
+		testing.expect_value(t, encode_error.kind, wa.Binary_Node_Error_Kind.None)
+		ad_jid := []u8{u8(wa.Binary_Tag.AD_JID), c.domain, 99}
+		testing.expect(t, bytes.contains(encoded[:size], ad_jid))
+		document, decode_error := wa.binary_node_decode(encoded[:size])
+		testing.expect_value(t, decode_error.kind, wa.Binary_Node_Error_Kind.None)
+		defer wa.binary_document_destroy(&document)
+
+		inbound, _ := wa.node_attr(document.root, "jid")
+		testing.expect_value(t, inbound, c.domain == 128 ? "15550001:99@s.whatsapp.net" : "15550001:99@lid")
+	}
+}
+
+// Media kinds both upstreams agree on go out with type="media", including
+// inside a view-once wrapper. Text, reactions and polls keep their types.
+@(test)
+media_messages_use_the_media_stanza_type :: proc(t: ^testing.T) {
+	image := []u8{0x1a, 0x00}
+	document_message := []u8{0x3a, 0x00}
+	// viewOnceMessage (37) holding FutureProofMessage.message (1) = image.
+	wrapped := []u8{0xaa, 0x02, 0x04, 0x0a, 0x02, 0x1a, 0x00}
+	text := []u8{0x0a, 0x02, 'h', 'i'}
+	// reactionMessage (46) wins over an image beside it.
+	reaction := []u8{0xf2, 0x02, 0x00, 0x1a, 0x00}
+	cases := [?]struct {
+		protobuf: []u8,
+		type:     string,
+	} {
+		{image, "media"},
+		{document_message, "media"},
+		{wrapped, "media"},
+		{text, "text"},
+		{reaction, "reaction"},
+	}
+
+	for c in cases {
+		testing.expect_value(t, wa.stanza_extras_type(wa.message_stanza_extras(c.protobuf)), c.type)
+	}
+
+	// A group image names its media type on the skmsg as well.
+	extras := wa.message_stanza_extras(image)
+	extras.media_type = "image"
+	wire, error := wa.socket_group_stanza_wire("123@g.us", "lid", "", "3EB0IMAGE", []u8{1}, nil, nil, false, extras)
+	defer delete(wire)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	document, decode := wa.binary_node_decode(wire)
+	defer wa.binary_document_destroy(&document)
+
+	testing.expect_value(t, decode.kind, wa.Binary_Node_Error_Kind.None)
+	kind, _ := wa.node_attr(document.root, "type")
+	testing.expect_value(t, kind, "media")
+	skmsg := wa.node_child(document.root, "enc")
+	testing.expect(t, skmsg != nil)
+	if skmsg != nil {
+		media_type, _ := wa.node_attr(skmsg^, "mediatype")
+		testing.expect_value(t, media_type, "image")
+	}
 }

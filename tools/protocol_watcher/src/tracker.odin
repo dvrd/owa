@@ -126,8 +126,12 @@ manifest_read :: proc(bytes: []u8) -> (manifest: Value, failure: Failure) {
 	return value, nil
 }
 
+// The manifest this binary was built with. Test packages replace it with a
+// frozen baseline so their recorded fixtures keep their reference commits.
+manifest_bytes: []u8 = #load("../sources.json")
+
 default_manifest :: proc() -> Value {
-	value, error := manifest_read(#load("../sources.json"))
+	value, error := manifest_read(manifest_bytes)
 	assert(error == nil)
 
 	return value
@@ -390,7 +394,7 @@ validate_assessment :: proc(
 
 	if reason == "ALREADY_IMPLEMENTED" &&
 	   (owner.source != "baileys" ||
-			   owner.path != "src/WABinary/constants.ts" ||
+			   !dictionary_path(owner.path) ||
 			   str(get(evidence, "local_table_matches")) != "current" ||
 			   !json_boolean_equals(get(evidence, "server_compatibility_proven"), false)) {
 		return null(), "ASSESSMENT_EVIDENCE_INVALID"
@@ -402,7 +406,7 @@ validate_assessment :: proc(
 		changes := items(get(evidence, "changes"))
 		indices := items(get(evidence, "changed_indices"))
 		if owner.source != "baileys" ||
-		   owner.path != "src/WABinary/constants.ts" ||
+		   !dictionary_path(owner.path) ||
 		   !table_ok ||
 		   table_count != 236 ||
 		   !json_boolean_equals(get(evidence, "outside_tokens_equal")) ||
@@ -666,10 +670,15 @@ v2_coverage :: proc(body: string, root: string) -> (result: Value, failure: Fail
 				return object(), "LINEAR_V2_INVALID"
 			}
 
+			// A finding recorded against an earlier baseline (a path no longer
+			// monitored, or another reference commit) stays history: it keeps its
+			// identity and bindings, but the current owner map does not judge it.
 			source, bound := find_manifest_source_for_path(str(get(item, "repository")), str(get(item, "path")))
-			if !bound ||
-			   !equal(get(item, "source"), get(source, "name")) ||
-			   !equal(get(item, "reference_commit"), get(source, "reference_commit")) ||
+			earlier := !bound || !equal(get(item, "reference_commit"), get(source, "reference_commit"))
+
+			if repository(str(get(item, "source"))) != str(get(item, "repository")) ||
+			   !path_valid(str(get(item, "path"))) ||
+			   !hex_valid(str(get(item, "reference_commit")), 40) ||
 			   !hex_valid(str(get(item, "head_commit")), 40) {
 				return object(), "LINEAR_V2_INVALID"
 			}
@@ -686,10 +695,18 @@ v2_coverage :: proc(body: string, root: string) -> (result: Value, failure: Fail
 				return object(), "LINEAR_V2_INVALID"
 			}
 
-			assessment, assessment_error := validate_assessment(source, item, root, false)
+			if earlier {
+				kind := str(get(get(item, "assessment"), "kind"))
 
-			if assessment_error != nil || str(get(assessment, "kind")) == "NO_ACTION" {
-				return object(), "LINEAR_V2_INVALID"
+				if kind != "SPIKE" && kind != "FIX" {
+					return object(), "LINEAR_V2_INVALID"
+				}
+			} else {
+				assessment, assessment_error := validate_assessment(source, item, root, false)
+
+				if assessment_error != nil || str(get(assessment, "kind")) == "NO_ACTION" {
+					return object(), "LINEAR_V2_INVALID"
+				}
 			}
 
 			seen[identity] = true
