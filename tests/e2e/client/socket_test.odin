@@ -487,3 +487,49 @@ socket_encrypt_count_notification_uploads_prekeys_at_any_count :: proc(t: ^testi
 		wa.socket_close(&f.socket)
 	}
 }
+
+// Keys leave the store only once a peer uses them. A refill that cannot fit
+// is skipped, and the connection stays open.
+@(test)
+socket_encrypt_count_notification_skips_refill_when_store_full :: proc(t: ^testing.T) {
+	f := test_fixtures.negative_ack_fixture()
+	defer test_fixtures.negative_ack_destroy(f)
+
+	credentials, credentials_error := wa.device_credentials_generate()
+	assert(credentials_error == .None)
+	f.auth.credentials = credentials
+	defer wa.device_credentials_clear(&f.auth.credentials)
+
+	assert(wa.prekey_store_init(&f.prekeys, &f.auth.credentials).kind == .None)
+	defer wa.prekey_store_clear(&f.prekeys)
+
+	for _ in 0 ..< wa.MAX_STORED_PREKEYS / wa.MAX_PREKEY_UPLOAD_COUNT {
+		assert(wa.prekey_store_generate(&f.prekeys, wa.MAX_PREKEY_UPLOAD_COUNT).kind == .None)
+	}
+
+	// Published keys are not reused for an upload, so a refill must generate.
+	for &key in f.prekeys.keys[:f.prekeys.count] {
+		key.status = .Published
+	}
+
+	prekey_path := fmt.aprintf("%s/prekeys", f.directory)
+	defer delete(prekey_path)
+
+	f.socket.config.prekey_path = prekey_path
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&f.socket, &wire)
+	count := []wa.Binary_Node{{tag = "count", attrs = {{"value", "4"}}}}
+	notification := wa.Binary_Node {
+		tag     = "notification",
+		attrs   = {{"type", "encrypt"}, {"from", "s.whatsapp.net"}, {"id", "prekey-low"}},
+		content = count,
+	}
+
+	error := wa.socket_control_node(&f.socket, notification)
+	testing.expectf(t, error.kind == .None, "%v", error)
+	testing.expect_value(t, f.socket.provision_stage, .None)
+	testing.expect_value(t, f.socket.phase, .Online)
+	testing.expect_value(t, wire.used, 0)
+	testing.expect_value(t, f.prekeys.count, wa.MAX_STORED_PREKEYS)
+	wa.socket_close(&f.socket)
+}

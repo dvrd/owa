@@ -341,6 +341,7 @@
 | [`offline_written`](../../tests/e2e/client/socket_test.odin#L362) | Decode the only stanza written since the wire was cleared and report its offline batch count. |
 | [`socket_offline_catchup_requests_batches_until_end_marker`](../../tests/e2e/client/socket_test.odin#L386) | Request batches after the preview, after a full batch and after a quiet partial batch, and stop at the end marker. |
 | [`socket_encrypt_count_notification_uploads_prekeys_at_any_count`](../../tests/e2e/client/socket_test.odin#L457) | Send encrypt notifications with low and high counts and check that each starts a prekey upload. |
+| [`socket_encrypt_count_notification_skips_refill_when_store_full`](../../tests/e2e/client/socket_test.odin#L494) | Fill the prekey store, send a count notification and check that the refill is skipped with the connection open. |
 
 ## tests/e2e/encrypted_recovery/compatibility.odin
 
@@ -769,6 +770,7 @@
 | [`history_redelivery_restores_receipt_after_reopening_store`](../../tests/unit/receive_test.odin#L1251) | Reopen the state after a history message commits and verify that its duplicate requests the history receipt. |
 
 <a id="file-tests-unit-send-test-odin"></a>
+| [`unsupported_sender_message_is_acknowledged_without_receipt`](../../tests/unit/receive_test.odin#L2326) | Acknowledge messages from unsupported servers once without receipt or chat state, and keep failing malformed and hosted senders. |
 
 ## tests/unit/send_test.odin
 
