@@ -1192,3 +1192,114 @@ official_version_discovery_releases_owned_response_on_every_outcome :: proc(t: ^
 		testing.expect_value(t, result.source, expected)
 	}
 }
+
+// A companion_reg_refresh while a QR is shown rotates the adv secret, acks the
+// notification and shows the same ref with the new secret. A phone scan of the
+// old QR then fails the pair-success HMAC.
+@(test)
+companion_reg_refresh_rotates_adv_secret_while_pairing :: proc(t: ^testing.T) {
+	for child in ([]string{"companion_reg_refresh", "pair-device-rotate-qr", "something-else"}) {
+		f := qr_profile_fixture()
+		defer qr_profile_destroy(f)
+
+		domain := pairing_domain_fixture(0, 0)
+		defer pairing_domain_free(domain)
+
+		// The domain fixture's pair-success HMAC was made with this secret.
+		f.auth.credentials.adv_secret = domain.credentials.adv_secret
+		config := wa.Session_Config {
+			payload = wa.default_client_payload_config(),
+		}
+
+		testing.expect_value(t, wa.session_init(&f.socket.session, &f.socket.client, &f.auth, config).kind, .None)
+		f.socket.client.phase = .Noise_Ready
+		f.socket.session.phase = .Awaiting_Pairing
+		f.socket.session.next_ping = time.time_add(time.Time{}, time.Hour)
+		refs := [2]wa.Binary_Node {
+			{tag = "ref", content = []u8{'f', 'i', 'r', 's', 't'}},
+			{tag = "ref", content = []u8{'s', 'e', 'c', 'o', 'n', 'd'}},
+		}
+
+		pair := [1]wa.Binary_Node{{tag = "pair-device", content = refs[:]}}
+		pair_attrs := [2]wa.Binary_Node_Attribute{{"type", "set"}, {"id", "synthetic-pair"}}
+		shown, pair_error := wa.session_pair_device(
+			&f.socket.session,
+			{tag = "iq", attrs = pair_attrs[:], content = pair[:]},
+			time.Time{},
+		)
+
+		testing.expect_value(t, pair_error.kind, .None)
+		before := strings.clone(shown.qr)
+		defer delete(before)
+
+		old_secret := f.auth.credentials.adv_secret
+		f.wire.used = 0
+		f.socket.client.noise.write_counter = 0
+		children := [1]wa.Binary_Node{{tag = child}}
+		attrs := [4]wa.Binary_Node_Attribute {
+			{"id", "refresh-1"},
+			{"from", "s.whatsapp.net"},
+			{"type", "companion_reg_refresh"},
+			{"t", "1700000000"},
+		}
+
+		notification := wa.Binary_Node {
+			tag     = "notification",
+			attrs   = attrs[:],
+			content = children[:],
+		}
+
+		if child == "something-else" {
+			testing.expect(t, !wa.session_reg_refresh(notification))
+			testing.expect(t, f.auth.credentials.adv_secret == old_secret)
+			continue
+		}
+
+		testing.expect(t, wa.session_reg_refresh(notification))
+		event, error := wa.session_reg_refresh_handle(&f.socket.session, notification, time.Time{})
+		testing.expect_value(t, error.kind, .None)
+		testing.expect_value(t, event.kind, .QR)
+		testing.expect(t, f.auth.credentials.adv_secret != old_secret)
+		testing.expect(t, f.socket.session.qr_state.adv_secret == f.auth.credentials.adv_secret)
+		testing.expect_value(t, f.socket.session.qr_state.next, 1)
+		testing.expect(t, strings.has_prefix(event.qr, "first,"))
+		testing.expect(t, event.qr != before)
+		parts := strings.split(event.qr, ",")
+		defer delete(parts)
+
+		old_parts := strings.split(before, ",")
+		defer delete(old_parts)
+
+		testing.expect_value(t, len(parts), len(old_parts))
+		testing.expect(t, parts[1] == old_parts[1] && parts[2] == old_parts[2] && parts[3] != old_parts[3])
+		plain: [512]u8
+		document, decode := wa.binary_node_decode(
+			transmute([]u8)test_fixtures.send_id_wire_plain(&f.wire, plain[:]),
+		)
+
+		testing.expect_value(t, decode.kind, .None)
+		defer wa.binary_document_destroy(&document)
+
+		class, _ := wa.node_attr(document.root, "class")
+		id, _ := wa.node_attr(document.root, "id")
+		to, _ := wa.node_attr(document.root, "to")
+		kind, _ := wa.node_attr(document.root, "type")
+		testing.expect(t, document.root.tag == "ack" && class == "notification")
+		testing.expect(t, id == "refresh-1" && to == "s.whatsapp.net" && kind == "companion_reg_refresh")
+		domain.credentials.adv_secret = f.auth.credentials.adv_secret
+		account: wa.Paired_Account
+		reply: [wa.MAX_PAIRING_IDENTITY_SIZE]u8
+		_, scan_error := wa.pairing_success_handle(
+			&account,
+			pairing_domain_iq(domain),
+			&domain.credentials,
+			reply[:],
+		)
+
+		testing.expect_value(t, scan_error.kind, .Invalid_HMAC)
+		f.auth.credentials.registered = true
+		ignored, ignored_error := wa.session_reg_refresh_handle(&f.socket.session, notification, time.Time{})
+		testing.expect_value(t, ignored_error.kind, .None)
+		testing.expect_value(t, ignored.kind, .Node)
+	}
+}

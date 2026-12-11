@@ -699,6 +699,7 @@
 | [`official_version_discovery_releases_owned_response_on_every_outcome`](../../tests/unit/pairing_test.odin#L1124) | Track allocation ownership on successful and failed discovery responses. |
 
 <a id="file-tests-unit-protobuf-test-odin"></a>
+| [`companion_reg_refresh_rotates_adv_secret_while_pairing`](../../tests/unit/pairing_test.odin#L1200) | Rotate the adv secret on a refresh, ack it, keep the ref, refuse a scan of the old QR and ignore it once registered. |
 
 ## tests/unit/protobuf_test.odin
 

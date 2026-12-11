@@ -318,6 +318,10 @@ session_process :: proc(
 		return session_login_accept(session, node)
 	}
 
+	if node.tag == "notification" && session_reg_refresh(node) {
+		return session_reg_refresh_handle(session, node, now)
+	}
+
 	if node.tag == "iq" {
 		if _, found := pairing_node_child(node, "pair-device"); found {
 			return session_pair_device(session, node, now)
@@ -514,6 +518,84 @@ session_pair_device :: proc(
 	written, qr_err := pairing_qr_next(
 		&session.qr_state,
 		now,
+		session.qr[:],
+		session.config.qr_write_format_bits,
+		session.config.payload.browser_os,
+		session.config.payload.browser_name,
+	)
+
+	if qr_err.kind != .None {
+		return {}, session_fail(session, {kind = .Pairing_Failed, pairing = qr_err})
+	}
+
+	return {kind = .QR, qr = cast(string)session.qr[:written]}, {}
+}
+
+// The server retires an unpaired companion's adv secret with this
+// notification. WA Web accepts it with a companion_reg_refresh or
+// pair-device-rotate-qr child.
+session_reg_refresh :: proc(node: Binary_Node) -> bool {
+	kind, _ := node_attr(node, "type")
+	if kind != "companion_reg_refresh" {
+		return false
+	}
+
+	_, refresh := pairing_node_child(node, "companion_reg_refresh")
+	_, rotate := pairing_node_child(node, "pair-device-rotate-qr")
+	return refresh || rotate
+}
+
+// While pairing, generate and persist a new adv secret, acknowledge the
+// notification and show the QR on screen again with the same ref and the new
+// secret, as WA Web and Baileys do. A scan signed with the old secret then
+// fails the pair-success HMAC. A registered session leaves it to the caller.
+session_reg_refresh_handle :: proc(
+	session: ^Session,
+	node: Binary_Node,
+	now: time.Time,
+) -> (
+	Session_Event,
+	Session_Error,
+) {
+	if session.phase != .Awaiting_Pairing || session.auth.credentials.registered {
+		return {kind = .Node, node = node}, {}
+	}
+
+	id, has_id := node_attr(node, "id")
+	from, has_from := node_attr(node, "from")
+	if !has_id || !has_from || id == "" || from == "" {
+		return {}, session_fail(session, {kind = .Pairing_Failed, pairing = {kind = .Missing_ID}})
+	}
+
+	crypto.rand_bytes(session.auth.credentials.adv_secret[:])
+	session.qr_state.adv_secret = session.auth.credentials.adv_secret
+	if save_err := session_checkpoint(session); save_err.kind != .None {
+		return {}, session_fail(session, save_err)
+	}
+
+	attrs := [?]Binary_Node_Attribute {
+		{"class", "notification"},
+		{"id", id},
+		{"to", from},
+		{"type", "companion_reg_refresh"},
+	}
+
+	buffer: [512]u8
+	size, encode_err := binary_node_encode(buffer[:], {tag = "ack", attrs = attrs[:]})
+	if encode_err.kind != .None {
+		return {}, session_fail(session, {kind = .Binary_Node_Failed, binary = encode_err})
+	}
+
+	if send_err := client_write(session.client, buffer[:size]); send_err.kind != .None {
+		return {}, session_fail(session, {kind = .Client_Failed, client = send_err})
+	}
+
+	if !session.qr_state.initialized || session.qr_state.next == 0 {
+		return {}, {}
+	}
+
+	written, qr_err := pairing_qr_current(
+		&session.qr_state,
 		session.qr[:],
 		session.config.qr_write_format_bits,
 		session.config.payload.browser_os,
@@ -1160,6 +1242,36 @@ pairing_qr_next :: proc(
 	state.next += 1
 	state.next_at = time.time_add(now, duration)
 	return written, {}
+}
+
+// Encode the QR shown last again, from the state's current adv secret,
+// without spending a ref or moving its deadline.
+pairing_qr_current :: proc(
+	state: ^Pairing_QR_State,
+	dst: []u8,
+	format: Pairing_QR_Format = .Legacy,
+	browser_os: string = "Ubuntu",
+	browser_name: string = "Chrome",
+) -> (
+	int,
+	Pairing_Error,
+) {
+	if state == nil || !state.initialized || state.next == 0 || state.next > state.count {
+		return 0, {kind = .Invalid_State}
+	}
+
+	shown := state.next - 1
+	ref := cast(string)state.refs[shown][:state.ref_sizes[shown]]
+	return pairing_qr_encode(
+		dst,
+		ref,
+		state.noise_public,
+		state.identity_public,
+		state.adv_secret,
+		format,
+		browser_os,
+		browser_name,
+	)
 }
 
 pairing_qr_clear :: proc(state: ^Pairing_QR_State) {

@@ -517,6 +517,8 @@ before allocating a destination. Pass the original message and buffer to
 | [`session_stream_error`](../../src/pairing.odin#L424) | Translate a stream error into a session event or terminal failure. |
 | [`session_login_accept`](../../src/pairing.odin#L441) | Accept a successful login and clear temporary pairing material. |
 | [`session_pair_device`](../../src/pairing.odin#L453) | Handle a pair-device request, send its reply and emit the first QR code. |
+| [`session_reg_refresh`](../../src/pairing.odin#L537) | Recognise a companion_reg_refresh notification that retires the pairing adv secret. |
+| [`session_reg_refresh_handle`](../../src/pairing.odin#L552) | While pairing, rotate and persist the adv secret, acknowledge the notification and show the current QR again. |
 | [`session_pair_success`](../../src/pairing.odin#L485) | Verify pairing success, checkpoint the account and send its signature reply. |
 | [`session_tick`](../../src/pairing.odin#L515) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
 | [`session_close`](../../src/pairing.odin#L560) | Release session resources, erase pairing material and close the client. |
@@ -534,6 +536,7 @@ before allocating a destination. Pass the original message and buffer to
 | [`pairing_device_handle`](../../src/pairing.odin#L929) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
 | [`pairing_refs_decode`](../../src/pairing.odin#L992) | Extract and validate the QR references from a pair-device stanza. |
 | [`pairing_qr_next`](../../src/pairing.odin#L1020) | Emit the next pairing reference as a QR and update its expiry. |
+| [`pairing_qr_current`](../../src/pairing.odin#L1249) | Encode the QR shown last again from the current adv secret without spending a ref. |
 | [`pairing_qr_clear`](../../src/pairing.odin#L1068) | Erase outstanding pairing references and QR state. |
 | [`pairing_success_handle`](../../src/pairing.odin#L1076) | Authenticate a pairing-success stanza and construct its signed reply. |
 | [`pairing_success_stanza_decode`](../../src/pairing.odin#L1131) | Validate the pairing-success envelope and select its identity and device nodes. |
