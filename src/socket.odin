@@ -2,6 +2,7 @@ package whatsapp
 
 import "core:crypto"
 import "core:fmt"
+import "core:log"
 import "core:mem"
 import "core:os"
 import "core:sync"
@@ -1054,8 +1055,17 @@ socket_control_node :: proc(socket: ^Socket, node: Binary_Node) -> Socket_Error 
 	}
 
 	// The server decides when its pool is low: like WA Web (WAWebHandlePreKeyLow),
-	// any <count> starts an upload without reading the value.
-	return socket_prekey_upload_start(socket)
+	// any <count> starts an upload without reading the value. Keys leave the
+	// local store only once a peer uses them, so a full store skips this
+	// refill instead of closing the connection.
+	e := socket_prekey_upload_start(socket)
+	if e.kind == .Prekey_Failed && (e.prekey.kind == .Store_Full || e.prekey.kind == .ID_Exhausted) {
+		log.warn("WhatsApp prekey refill skipped:", e.prekey.kind)
+
+		return {}
+	}
+
+	return e
 }
 
 // Surf retains a partial WebSocket message across polls so the owner can
