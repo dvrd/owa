@@ -115,6 +115,15 @@ socket_message_node_process :: proc(
 		return {}, socket_acknowledge(socket, node)
 	}
 
+	if message_sender_unsupported(from) {
+		// Newsletters, bots, broadcast lists and interop senders are never
+		// processed. Unacknowledged, the server would redeliver them on every
+		// connection, so acknowledge transport delivery without a receipt.
+		log.info("WhatsApp message from an unsupported sender acknowledged:", from)
+
+		return {}, socket_acknowledge(socket, node)
+	}
+
 	history_receipt := false
 	event, err := socket_process_message(socket, node, &history_receipt)
 
@@ -342,6 +351,26 @@ socket_process_message :: proc(
 		var_payload,
 		own,
 	)
+}
+
+// Reports a well-formed user@server sender on a server this library does not
+// handle. Users, LIDs and groups are handled. Hosted senders are not reported:
+// whatsmeow processes them under the user servers. Malformed senders are not
+// reported either, so their stanzas still fail as protocol errors.
+message_sender_unsupported :: proc(from: string) -> bool {
+	at := strings.last_index_byte(from, '@')
+	if at <= 0 || at == len(from) - 1 || len(from) > 128 {
+		return false
+	}
+
+	switch from[at + 1:] {
+	case "s.whatsapp.net", "lid", "g.us", "c.us":
+		return false
+	case "newsletter", "bot", "broadcast", "msgr", "interop":
+		return true
+	}
+
+	return false
 }
 
 socket_message_route_decode :: proc(node: Binary_Node) -> (string, string, string, Socket_Error) {

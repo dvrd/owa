@@ -2318,3 +2318,70 @@ inbound_unpinned_prekey_stores_identity_only_when_first_contact_is_allowed :: pr
 	stored, found := wa.state_store_get(&f.store, .Identity, address)
 	testing.expect(t, found && len(stored) == 32 && bytes.equal(stored, sender_public[:]))
 }
+
+// Messages from servers this library never processes are acknowledged once,
+// without a receipt or chat state, so the server stops redelivering them.
+// Malformed and hosted senders still fail as protocol errors.
+@(test)
+unsupported_sender_message_is_acknowledged_without_receipt :: proc(t: ^testing.T) {
+	cases := [?]struct {
+		from:         string,
+		acknowledged: bool,
+	} {
+		{"120363000000000001@newsletter", true},
+		{"13135550002@bot", true},
+		{"1234567890@broadcast", true},
+		{"15550003@interop", true},
+		{"15550004@hosted", false},
+		{"newsletter", false},
+		{"15550005@", false},
+	}
+
+	for c in cases {
+		f := test_fixtures.negative_ack_fixture()
+		defer test_fixtures.negative_ack_destroy(f)
+
+		wire: test_fixtures.Send_Id_Wire
+		test_fixtures.send_id_wire_connect(&f.socket, &wire)
+		defer wa.socket_close(&f.socket)
+
+		before := test_fixtures.negative_ack_disk(f)
+		defer delete(before)
+
+		revision, durable := f.store.revision, f.store.durable_revision
+		children := []wa.Binary_Node{{tag = "enc", attrs = {{"v", "2"}, {"type", "msg"}}, content = []u8{1, 2, 3}}}
+		node := wa.Binary_Node {
+			tag     = "message",
+			attrs   = {{"id", "3EB0SYNTHETIC"}, {"from", c.from}, {"type", "text"}},
+			content = children,
+		}
+
+		event, error := wa.socket_process_node(&f.socket, node)
+		testing.expect_value(t, event.kind, .None)
+		test_fixtures.ack_routing_unchanged(t, f, before, revision, durable)
+
+		if !c.acknowledged {
+			testing.expectf(t, error.kind == .Protocol_Error, "%s: %v", c.from, error.kind)
+			testing.expect_value(t, wire.used, 0)
+			continue
+		}
+
+		testing.expectf(t, error.kind == .None, "%s: %v", c.from, error.kind)
+		testing.expect_value(t, f.socket.client.noise.write_counter, u64(1))
+
+		if wire.used == 0 {
+			continue
+		}
+
+		plain: [2048]u8
+		encoded := test_fixtures.send_id_wire_plain(&wire, plain[:])
+		document, decode := wa.binary_node_decode(transmute([]u8)encoded)
+		testing.expect_value(t, decode.kind, .None)
+		defer wa.binary_document_destroy(&document)
+
+		class, _ := wa.node_attr(document.root, "class")
+		to, _ := wa.node_attr(document.root, "to")
+		_, nack := wa.node_attr(document.root, "error")
+		testing.expect(t, document.root.tag == "ack" && class == "message" && to == c.from && !nack)
+	}
+}

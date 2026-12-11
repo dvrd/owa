@@ -689,6 +689,7 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_message_node_process`](../../src/receive.odin#L102) | Process an incoming message node and send acknowledgements or a retry request. |
 | [`socket_message_ack_process`](../../src/receive.odin#L147) | Apply a server acknowledgement to the durable outbound message record. |
 | [`socket_process_message`](../../src/receive.odin#L193) | Validate the message route, decrypt it and commit its durable outcome. |
+| [`message_sender_unsupported`](../../src/receive.odin#L360) | Report a well-formed sender on a server the library never processes, such as a newsletter, bot, broadcast list or interop user. |
 | [`socket_message_route_decode`](../../src/receive.odin#L347) | Extract and validate the group, participant and stanza ID of an incoming message. |
 | [`socket_message_processed_commit`](../../src/receive.odin#L375) | Persist a processed-message marker alongside staged state changes. |
 | [`socket_message_cipher_decrypt`](../../src/receive.odin#L387) | Decrypt a group or pairwise ciphertext with the correct sender state. |

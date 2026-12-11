@@ -769,6 +769,7 @@
 | [`history_redelivery_restores_receipt_after_reopening_store`](../../tests/unit/receive_test.odin#L1251) | Reopen the state after a history message commits and verify that its duplicate requests the history receipt. |
 
 <a id="file-tests-unit-send-test-odin"></a>
+| [`unsupported_sender_message_is_acknowledged_without_receipt`](../../tests/unit/receive_test.odin#L2326) | Acknowledge messages from unsupported servers once without receipt or chat state, and keep failing malformed and hosted senders. |
 
 ## tests/unit/send_test.odin
 
