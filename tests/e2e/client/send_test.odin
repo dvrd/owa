@@ -1,7 +1,9 @@
 package whatsapp_test
 
 import test_fixtures "../../fixtures/client"
+import "core:bytes"
 import "core:mem"
+import "core:strings"
 import "core:testing"
 import wa "shared:whatsapp"
 
@@ -222,5 +224,144 @@ private_reaction_reaches_every_device_with_the_hide_mark :: proc(t: ^testing.T) 
 	testing.expect_value(t, len(peer.raw), 1)
 	if len(peer.raw) == 1 {
 		reaction_stanza_expect(t, peer.raw[0])
+	}
+}
+
+// Device 222:2 was pinned under a key it no longer has, as after a reinstall.
+// By default the fetched key replaces the pin and both devices get the
+// message. Under strict_identity only that device is skipped.
+@(test)
+private_send_to_a_device_with_a_new_key_trusts_it_or_skips_only_it :: proc(t: ^testing.T) {
+	for strict in ([]bool{false, true}) {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		context.user_ptr = peer
+		peer.socket.config.strict_identity = strict
+		stale: [32]u8
+		stale[0] = 9
+		assert(wa.state_store_set(&peer.store, .Identity, "222:2@s.whatsapp.net", stale[:]).kind == .None)
+
+		id, error := wa.socket_send_private_text(&peer.socket, "222@s.whatsapp.net", "hello again")
+		defer delete(id)
+
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		testing.expect_value(t, peer.private_devices, strict ? 1 : 2)
+
+		current := send_peer_bundle(peer.local[1]).identity_public
+		pin, _ := wa.state_store_get(&peer.store, .Identity, "222:2@s.whatsapp.net")
+		expected := stale if strict else current
+		testing.expect(t, bytes.equal(pin, expected[:]))
+
+		event, read_error := wa.socket_read(&peer.socket)
+		testing.expect_value(t, read_error.kind, wa.Socket_Error_Kind.None)
+		testing.expect_value(t, event.kind, wa.Socket_Event_Kind.Identity_Change)
+		testing.expect_value(t, wa.socket_identity_change_jid(&event.identity), "222:2@s.whatsapp.net")
+		testing.expect(t, event.identity.previous == stale && event.identity.current == current)
+		testing.expect_value(t, event.identity.trusted, !strict)
+	}
+}
+
+@(test)
+group_send_leaves_a_refused_device_out_of_the_sender_key_membership :: proc(t: ^testing.T) {
+	for strict in ([]bool{false, true}) {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		context.user_ptr = peer
+		peer.socket.config.strict_identity = strict
+		key_name :: "123@g.us|111:1@s.whatsapp.net"
+
+		first, first_error := wa.socket_send_text(&peer.socket, "123@g.us", "hello both")
+		defer delete(first)
+
+		testing.expect_value(t, first_error.kind, wa.Socket_Error_Kind.None)
+		before := group_sender_signing_key(&peer.store, key_name)
+
+		// 222:2 registered again: both ends lost the session and our pin is old.
+		stale: [32]u8
+		stale[0] = 9
+		assert(wa.state_store_set(&peer.store, .Identity, "222:2@s.whatsapp.net", stale[:]).kind == .None)
+		assert(wa.state_store_delete(&peer.store, .Session, "222:2@s.whatsapp.net").kind == .None)
+		wa.signal_session_clear(&peer.pairwise[1])
+		wa.signal_group_record_clear(&peer.groups[1])
+
+		id, error := wa.socket_send_text(&peer.socket, "123@g.us", "hello group")
+		defer delete(id)
+
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		members, found := wa.state_store_get(&peer.store, .Sender_Key_Membership, key_name)
+		testing.expect(t, found)
+		testing.expect(t, strings.contains(string(members), "222:1@s.whatsapp.net"))
+		testing.expect_value(t, strings.contains(string(members), "222:2@s.whatsapp.net"), !strict)
+
+		// Refusing 222:2 rotates the key, so its old chain cannot read this message.
+		testing.expect_value(t, group_sender_signing_key(&peer.store, key_name) == before, !strict)
+		testing.expect_value(t, len(peer.socket.identity_changes), 1)
+	}
+}
+
+// The current sender key's public signing key. Its chain advances on every
+// send, but this changes only when the key rotates.
+group_sender_signing_key :: proc(store: ^wa.State_Store, key_name: string) -> [32]u8 {
+	data, found := wa.state_store_get(store, .Sender_Key, key_name)
+	assert(found)
+	record := new(wa.Signal_Group_Record)
+	defer {
+		wa.signal_group_record_clear(record)
+		free(record)
+	}
+
+	assert(wa.signal_group_record_decode(record, data) == .None)
+	assert(record.count > 0)
+
+	return record.states[record.count - 1].signing_public
+}
+
+// A notice that arrives while a send waits for keys commits on its own. The
+// send copies the store only after the keys arrive, so it cannot undo it.
+@(test)
+a_save_made_while_a_send_waits_for_keys_survives_the_send :: proc(t: ^testing.T) {
+	for chat in ([]string{"123@g.us", "222@s.whatsapp.net"}) {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		context.user_ptr = peer
+		other_pin: [32]u8
+		other_pin[0] = 7
+		assert(wa.state_store_set(&peer.store, .Identity, "333:1@s.whatsapp.net", other_pin[:]).kind == .None)
+
+		// 222:2 has no session, so the send asks for its keys.
+		assert(wa.state_store_delete(&peer.store, .Session, "222:2@s.whatsapp.net").kind == .None)
+		wa.signal_session_clear(&peer.pairwise[1])
+		wa.signal_group_record_clear(&peer.groups[1])
+		peer.before_keys = proc(peer: ^Send_Peer) {
+			attrs := []wa.Binary_Node_Attribute {
+				{"from", "333@s.whatsapp.net"},
+				{"type", "encrypt"},
+				{"id", "identity-notice"},
+			}
+			send_peer_enqueue(peer, {tag = "notification", attrs = attrs, content = []wa.Binary_Node{{tag = "identity"}}})
+		}
+
+		id: string
+		error: wa.Socket_Error
+		if chat == "123@g.us" {
+			id, error = wa.socket_send_text(&peer.socket, chat, "hello")
+		} else {
+			id, error = wa.socket_send_private_text(&peer.socket, chat, "hello")
+		}
+
+		defer delete(id)
+
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		testing.expect(t, peer.key_queries > 0)
+		_, still_pinned := wa.state_store_get(&peer.store, .Identity, "333:1@s.whatsapp.net")
+		testing.expectf(t, !still_pinned, "%s send restored a pin the notice cleared", chat)
+		_, session := wa.state_store_get(&peer.store, .Session, "222:2@s.whatsapp.net")
+		testing.expect(t, session)
 	}
 }

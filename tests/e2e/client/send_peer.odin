@@ -21,6 +21,8 @@ Send_Peer :: struct {
 	contact_replies: []wa.Binary_Node,
 	contact_versions: []string,
 	contact_requests: int,
+	// Runs when a key query arrives, before the reply is queued.
+	before_keys: proc(peer: ^Send_Peer),
 	socket:                                        wa.Socket,
 	auth:                                          wa.Auth_State,
 	store:                                         wa.State_Store,
@@ -262,6 +264,10 @@ send_peer_iq :: proc(peer: ^Send_Peer, node: wa.Binary_Node) {
 
 	case "encrypt":
 		peer.key_queries += 1
+		if peer.before_keys != nil {
+			peer.before_keys(peer)
+		}
+
 		send_peer_keys(peer, node, attrs)
 	case "w:m":
 		host_attrs := []wa.Binary_Node_Attribute{{"hostname", "mmg.whatsapp.net"}, {"maxContentLengthBytes", "16777216"}}

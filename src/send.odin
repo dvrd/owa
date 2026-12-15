@@ -473,6 +473,17 @@ socket_send_private_device :: proc(
 		delete(id)
 	}
 
+	refused := make([dynamic]string)
+	defer delete(refused)
+
+	if e := socket_sessions_prefetch(socket, []string{jid}, &refused); e.kind != .None {
+		return "", e
+	}
+
+	if len(refused) > 0 {
+		return "", {kind = .Identity_Changed}
+	}
+
 	candidate: State_Store
 	defer state_store_clear(&candidate)
 
@@ -802,6 +813,26 @@ socket_send_private_devices :: proc(
 
 	if len(peer_devices) == 0 {
 		return socket_send_private_device(socket, chat, protobuf, message_id)
+	}
+
+	refused := make([dynamic]string)
+	defer delete(refused)
+
+	if e := socket_sessions_prefetch(socket, peer_devices[:], &refused); e.kind != .None {
+		return "", e
+	}
+
+	if e := socket_sessions_prefetch(socket, own_devices[:], &refused); e.kind != .None {
+		return "", e
+	}
+
+	// Strict mode can refuse some devices. With none of the contact's left,
+	// the message would reach only this account's own devices.
+	socket_devices_without(&peer_devices, refused[:])
+	socket_devices_without(&own_devices, refused[:])
+
+	if len(peer_devices) == 0 {
+		return "", {kind = .Identity_Changed}
 	}
 
 	id: string
@@ -1781,8 +1812,51 @@ socket_group_send_prepared :: proc(
 	members := strings.join(devices[:], "\n")
 	defer delete(members)
 
+	// Key queries finish before the copy below.
+	refused := make([dynamic]string)
+	defer delete(refused)
+
+	if e := socket_sessions_prefetch(socket, devices, &refused); e.kind != .None {
+		return "", e
+	}
+
+	// A device refused under strict_identity must not read this message. The
+	// membership of the remaining devices differs from the stored one, so the
+	// sender key rotates unless the device was already left out of it. The
+	// stored membership leaves it out, so the key rotates again once it is
+	// trusted.
+	delivered := members
+	filtered: string
+	defer delete(filtered)
+
+	kept := make([dynamic]string)
+	defer delete(kept)
+
+	recipients := devices
+
+	if len(refused) > 0 {
+		if only_device != "" || len(refused) == len(devices) {
+			return "", {kind = .Identity_Changed}
+		}
+
+		filtered_error: Socket_Error
+		filtered, filtered_error = socket_group_members_without(devices, refused[:])
+		if filtered_error.kind != .None {
+			return "", filtered_error
+		}
+
+		delivered = filtered
+
+		if _, e := append(&kept, ..devices); e != nil {
+			return "", {kind = .Allocation_Failed, allocation = e}
+		}
+
+		socket_devices_without(&kept, refused[:])
+		recipients = kept[:]
+	}
+
 	// Sessions, the sender key, and the outbound stanza commit together.
-	// A device failure before that commit leaves the live store unchanged.
+	// Nothing between this copy and the commit waits on the network.
 	candidate: State_Store
 	defer state_store_clear(&candidate)
 
@@ -1796,7 +1870,7 @@ socket_group_send_prepared :: proc(
 	staged.store = &candidate
 	staged.config.peer_record_retention = socket.config.peer_record_retention
 
-	if sender_error := socket_group_sender_prepare(staged, record, key_name, members, only_device);
+	if sender_error := socket_group_sender_prepare(staged, record, key_name, delivered, only_device);
 	   sender_error.kind != .None {
 		return "", sender_error
 	}
@@ -1813,7 +1887,7 @@ socket_group_send_prepared :: proc(
 	participants, participant_error := socket_group_participants_prepare(
 		socket,
 		staged,
-		devices,
+		recipients,
 		padded_distribution,
 		media_type,
 		message_stanza_extras(protobuf).reaction,
@@ -1832,11 +1906,31 @@ socket_group_send_prepared :: proc(
 		message_id,
 		only_device,
 		key_name,
-		members,
+		delivered,
 		protobuf,
 		record,
 		&participants,
 	)
+}
+
+socket_group_members_without :: proc(devices, skipped: []string) -> (string, Socket_Error) {
+	kept := make([dynamic]string, 0, len(devices))
+	defer delete(kept)
+
+	for device in devices {
+		if !slice.contains(skipped, device) {
+			if _, e := append(&kept, device); e != nil {
+				return "", {kind = .Allocation_Failed, allocation = e}
+			}
+		}
+	}
+
+	joined, e := strings.join(kept[:], "\n")
+	if e != nil {
+		return "", {kind = .Allocation_Failed, allocation = e}
+	}
+
+	return joined, {}
 }
 
 socket_stage_session :: proc(
@@ -1906,49 +2000,156 @@ socket_outgoing_session :: proc(
 		return socket_outgoing_session_cached(store, session, data, address)
 	}
 
-	id_buffer: [128]u8
-	id := socket_next_iq_id(socket, id_buffer[:])
-	doc, query_err := socket_outgoing_keys_query(socket, jid, id)
-	if query_err.kind != .None {
-		return query_err
+	// Sends set up missing sessions with socket_sessions_prefetch before they
+	// copy the store. A transaction never waits on the network.
+	return {kind = .Invalid_State}
+}
+
+// Fetch keys and set up a session for each device that has none, before a
+// send copies the store. The key query waits on the network and other stanzas
+// are processed meanwhile, so no copy may be held across it: a commit from an
+// older copy would undo whatever they saved. Each device gets its own short
+// transaction. Devices refused under strict_identity are added to refused.
+socket_sessions_prefetch :: proc(
+	socket: ^Socket,
+	jids: []string,
+	refused: ^[dynamic]string,
+) -> Socket_Error {
+	for jid in jids {
+		address, address_error := socket_signal_address(socket, jid)
+		if address_error.kind != .None {
+			return address_error
+		}
+
+		_, known := state_store_get(socket.store, .Session, address)
+		delete(address)
+
+		if known {
+			continue
+		}
+
+		id_buffer: [128]u8
+		id := socket_next_iq_id(socket, id_buffer[:])
+		doc, query_error := socket_outgoing_keys_query(socket, jid, id)
+		if query_error.kind != .None {
+			return query_error
+		}
+		defer binary_document_destroy(&doc)
+
+		requested := [1]string{jid}
+		bundles: [1]Remote_Key_Bundle
+		if _, e := device_keys_response_decode(doc.root, requested[:], id, bundles[:]); e.kind != .None {
+			return {kind = .Device_Failed, device = e}
+		}
+
+		changes := socket.identity_change_count
+		establish_error := socket_session_establish(socket, jid, &bundles[0].bundle)
+
+		if establish_error.kind == .Identity_Changed && socket.identity_change_count != changes {
+			if _, e := append(refused, jid); e != nil {
+				return {kind = .Allocation_Failed, allocation = e}
+			}
+
+			continue
+		}
+
+		if establish_error.kind != .None {
+			return establish_error
+		}
 	}
-	defer binary_document_destroy(&doc)
 
-	requested := [1]string{jid}
+	return {}
+}
 
-	bundles: [1]Remote_Key_Bundle
-	_, e := device_keys_response_decode(doc.root, requested[:], id, bundles[:])
+// Check a fetched bundle against the pin and commit a new session for it.
+// Nothing between the copy and the commit waits on the network.
+socket_session_establish :: proc(
+	socket: ^Socket,
+	jid: string,
+	bundle: ^Signal_Prekey_Bundle,
+) -> Socket_Error {
+	candidate: State_Store
+	defer state_store_clear(&candidate)
 
-	if e.kind != .None {
-		return {kind = .Device_Failed, device = e}
+	if e := socket_store_clone(&candidate, socket.store); e.kind != .None {
+		return e
 	}
 
-	bundle := bundles[0].bundle
+	address, address_error := socket_signal_address_store(&candidate, jid)
+	if address_error.kind != .None {
+		return address_error
+	}
+	defer delete(address)
+
+	// A message processed during the key query can have set one up.
+	if _, found := state_store_get(&candidate, .Session, address); found {
+		return {}
+	}
+
 	if identity_error := socket_outgoing_identity_validate(
-		store,
+		&candidate,
 		address,
-		&bundle,
+		bundle,
 		socket.config.require_pinned_identity,
 	); identity_error.kind != .None {
-		return identity_error
+		if trust_error := socket_outgoing_identity_change(socket, &candidate, jid, address, bundle);
+		   trust_error.kind != .None {
+			return trust_error
+		}
+	}
+
+	session := new(Signal_Session)
+	if session == nil {
+		return {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer {
+		signal_session_clear(session)
+		free(session)
 	}
 
 	if err := signal_session_init_initiator(
 		session,
 		socket.auth.credentials.identity_private,
 		socket.auth.credentials.registration_id,
-		bundle,
+		bundle^,
 		bundle.identity_public,
 	); err.kind != .None {
 		return {kind = .Signal_Failed, signal = err}
 	}
 
-	if e := state_store_set(store, .Identity, address, bundle.identity_public[:]);
+	if e := state_store_set(&candidate, .Identity, address, bundle.identity_public[:]);
 	   e.kind != .None {
 		return {kind = .State_Failed, state = e}
 	}
 
-	return {}
+	staged := new(Socket)
+	if staged == nil {
+		return {kind = .Allocation_Failed, allocation = .Out_Of_Memory}
+	}
+	defer free(staged)
+
+	staged.store = &candidate
+	staged.config.peer_record_retention = socket.config.peer_record_retention
+
+	if e := socket_stage_session(staged, jid, session); e.kind != .None {
+		return e
+	}
+
+	return socket_store_commit(socket, &candidate)
+}
+
+// Remove refused devices from a device list, keeping its order.
+socket_devices_without :: proc(devices: ^[dynamic]string, refused: []string) {
+	kept := 0
+
+	for device in devices^ {
+		if !slice.contains(refused, device) {
+			devices[kept] = device
+			kept += 1
+		}
+	}
+
+	resize(devices, kept)
 }
 
 socket_outgoing_identity_validate :: proc(
@@ -1964,6 +2165,43 @@ socket_outgoing_identity_validate :: proc(
 	} else if require_pinned_identity {
 		return {kind = .Identity_Changed}
 	}
+
+	return {}
+}
+
+// A fetched bundle carries a key other than the pinned one. Accept it, or
+// under strict_identity refuse this device with Identity_Changed.
+socket_outgoing_identity_change :: proc(
+	socket: ^Socket,
+	store: ^State_Store,
+	jid, address: string,
+	bundle: ^Signal_Prekey_Bundle,
+) -> Socket_Error {
+	pin, pinned := state_store_get(store, .Identity, address)
+	if !pinned || len(pin) != 32 {
+		// Under require_pinned_identity the application pins keys itself.
+		// Report the unpinned key so a fanout skips only this device.
+		if !pinned && socket.config.require_pinned_identity {
+			socket_identity_change_note(socket, jid, {}, bundle.identity_public, false, false)
+		}
+
+		return {kind = .Identity_Changed}
+	}
+
+	previous: [32]u8
+	copy(previous[:], pin)
+
+	if socket_identity_strict(socket) {
+		socket_identity_change_note(socket, jid, previous, bundle.identity_public, false, false)
+
+		return {kind = .Identity_Changed}
+	}
+
+	if e := socket_identity_replace_stage(store, address, bundle.identity_public); e.kind != .None {
+		return e
+	}
+
+	socket_identity_change_stage(socket, jid, address, previous, bundle.identity_public)
 
 	return {}
 }
@@ -2303,6 +2541,17 @@ socket_send_primary_device_message :: proc(
 
 		// Keep an owned value across the prekey IQ, which can replace the store.
 		encryption_jid = owned_lid
+	}
+
+	refused := make([dynamic]string)
+	defer delete(refused)
+
+	if err := socket_sessions_prefetch(socket, []string{encryption_jid}, &refused); err.kind != .None {
+		return err
+	}
+
+	if len(refused) > 0 {
+		return {kind = .Identity_Changed}
 	}
 
 	if err := socket_outgoing_session(socket, encryption_jid, session); err.kind != .None {
