@@ -2273,6 +2273,8 @@ inbound_unpinned_prekey_stores_identity_only_when_first_contact_is_allowed :: pr
 
 	defer delete(encrypted)
 
+	defer delete(f.socket.identity_changes)
+
 	defer delete(f.socket.config.prekey_path)
 
 	address := "111:1@s.whatsapp.net"

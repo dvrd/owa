@@ -1195,11 +1195,15 @@ socket_pairwise_prekey_open :: proc(
 		}
 
 		signal_session_clear(session)
-		socket_identity_change_note(socket, jid, trusted^, peek.identity_public, false, true)
+		socket_identity_change_stage(socket, jid, address, trusted^, peek.identity_public)
 		trusted^ = peek.identity_public
 	}
 
 	if !pinned && socket.config.require_pinned_identity {
+		// The application pins keys itself: report the unpinned key so it can
+		// trust it, and let the retry receipt bring the message back.
+		socket_identity_change_note(socket, jid, {}, peek.identity_public, false, false)
+
 		return 0, false, 0, {kind = .Identity_Changed}
 	}
 
@@ -1478,6 +1482,7 @@ socket_store_commit :: proc(socket: ^Socket, next: ^State_Store) -> Socket_Error
 	old := socket.store^
 	socket.store^ = next^
 	next^ = old
+	socket_identity_changes_settle(socket)
 
 	return socket_cleanup_consumed_prekeys(socket)
 }

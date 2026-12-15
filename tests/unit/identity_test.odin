@@ -29,6 +29,7 @@ identity_changed_prekey :: proc() -> (
 identity_changed_prekey_destroy :: proc(f: ^test_fixtures.Negative_Ack_Fixture, encrypted: []u8) {
 	delete(f.socket.config.prekey_path)
 	delete(f.socket.identity_changes)
+	delete(f.socket.identity_pending)
 	delete(encrypted)
 	test_fixtures.negative_ack_destroy(f)
 }
@@ -266,6 +267,8 @@ fetched_bundle_with_a_new_key_is_trusted_by_default_and_refused_when_strict :: p
 
 		defer delete(fixture.socket.identity_changes)
 
+		defer delete(fixture.socket.identity_pending)
+
 		fixture.socket.config.strict_identity = strict
 		device := IDENTITY_DEVICE
 		old := identity_api_pin(1)
@@ -282,6 +285,12 @@ fetched_bundle_with_a_new_key_is_trusted_by_default_and_refused_when_strict :: p
 		expected := old if strict else bundle.identity_public
 		testing.expect(t, bytes.equal(pin, expected[:]))
 		testing.expect_value(t, identity_api_has(&fixture.store, .Session, IDENTITY_PRIOR), strict)
+
+		// An accepted key is an event only once the live store pins it.
+		testing.expect_value(t, len(fixture.socket.identity_changes), strict ? 1 : 0)
+		testing.expect_value(t, len(fixture.socket.identity_pending), strict ? 0 : 1)
+		wa.socket_identity_changes_settle(&fixture.socket)
+		testing.expect_value(t, len(fixture.socket.identity_pending), 0)
 		testing.expect_value(t, len(fixture.socket.identity_changes), 1)
 		if len(fixture.socket.identity_changes) == 1 {
 			change := fixture.socket.identity_changes[0]
@@ -329,4 +338,72 @@ identity_change_events_are_bounded_for_an_application_that_never_reads :: proc(t
 	testing.expect_value(t, len(socket.identity_changes), wa.MAX_IDENTITY_CHANGES)
 	testing.expect_value(t, socket.identity_change_count, u64(wa.MAX_IDENTITY_CHANGES + 3))
 	testing.expect_value(t, socket.identity_changes[0].current[0], u8(3))
+}
+
+@(test)
+a_staged_change_waits_for_the_commit_that_pins_its_key :: proc(t: ^testing.T) {
+	fixture := identity_api_fixture()
+	defer identity_api_fixture_destroy(fixture)
+
+	defer delete(fixture.socket.identity_changes)
+
+	defer delete(fixture.socket.identity_pending)
+
+	old, current := identity_api_pin(1), identity_api_pin(40)
+	assert(wa.state_store_set(&fixture.store, .Identity, IDENTITY_DEVICE, old[:]).kind == .None)
+	wa.socket_identity_change_stage(&fixture.socket, IDENTITY_DEVICE, IDENTITY_DEVICE, old, current)
+	wa.socket_identity_change_stage(&fixture.socket, IDENTITY_DEVICE, IDENTITY_DEVICE, old, current)
+	testing.expect_value(t, len(fixture.socket.identity_pending), 1)
+
+	// A commit that does not pin the key, as when the transaction was dropped.
+	unrelated: wa.State_Store
+	defer wa.state_store_clear(&unrelated)
+
+	assert(wa.socket_store_clone(&unrelated, &fixture.store).kind == .None)
+	testing.expect_value(t, wa.socket_store_commit(&fixture.socket, &unrelated).kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(fixture.socket.identity_changes), 0)
+
+	pinning: wa.State_Store
+	defer wa.state_store_clear(&pinning)
+
+	assert(wa.socket_store_clone(&pinning, &fixture.store).kind == .None)
+	assert(wa.socket_identity_replace_stage(&pinning, IDENTITY_DEVICE, current).kind == .None)
+	testing.expect_value(t, wa.socket_store_commit(&fixture.socket, &pinning).kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(fixture.socket.identity_pending), 0)
+	testing.expect_value(t, len(fixture.socket.identity_changes), 1)
+	if len(fixture.socket.identity_changes) == 1 {
+		change := fixture.socket.identity_changes[0]
+		testing.expect(t, change.trusted && change.previous == old && change.current == current)
+	}
+
+	// socket_poll reports a queued event without reading the network.
+	ready, poll_error := wa.socket_poll(&fixture.socket, 0)
+	testing.expect_value(t, poll_error.kind, wa.Socket_Error_Kind.None)
+	testing.expect(t, ready)
+}
+
+@(test)
+an_unpinned_key_under_require_pinned_identity_is_reported_and_retried :: proc(t: ^testing.T) {
+	f, encrypted, sender_public := inbound_unpinned_prekey()
+	defer identity_changed_prekey_destroy(f, encrypted)
+
+	f.socket.config.require_pinned_identity = true
+	wire: test_fixtures.Send_Id_Wire
+	test_fixtures.send_id_wire_connect(&f.socket, &wire)
+	defer wa.frame_transport_clear(&f.socket.client.frames)
+
+	node := inbound_alias_node(encrypted, false, false)
+	defer inbound_alias_node_destroy(node)
+
+	node.content.([]wa.Binary_Node)[0].attrs[0].value = "pkmsg"
+	_, error := wa.socket_process_node(&f.socket, node)
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	// A retry receipt, then the transport ACK.
+	testing.expect_value(t, f.socket.client.noise.write_counter, u64(2))
+	testing.expect_value(t, len(f.socket.identity_changes), 1)
+	if len(f.socket.identity_changes) == 1 {
+		change := f.socket.identity_changes[0]
+		zero: [32]u8
+		testing.expect(t, change.previous == zero && change.current == sender_public && !change.trusted)
+	}
 }

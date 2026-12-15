@@ -271,19 +271,51 @@ group_send_leaves_a_refused_device_out_of_the_sender_key_membership :: proc(t: ^
 
 		context.user_ptr = peer
 		peer.socket.config.strict_identity = strict
+		key_name :: "123@g.us|111:1@s.whatsapp.net"
+
+		first, first_error := wa.socket_send_text(&peer.socket, "123@g.us", "hello both")
+		defer delete(first)
+
+		testing.expect_value(t, first_error.kind, wa.Socket_Error_Kind.None)
+		before := group_sender_signing_key(&peer.store, key_name)
+
+		// 222:2 registered again: both ends lost the session and our pin is old.
 		stale: [32]u8
 		stale[0] = 9
 		assert(wa.state_store_set(&peer.store, .Identity, "222:2@s.whatsapp.net", stale[:]).kind == .None)
+		assert(wa.state_store_delete(&peer.store, .Session, "222:2@s.whatsapp.net").kind == .None)
+		wa.signal_session_clear(&peer.pairwise[1])
+		wa.signal_group_record_clear(&peer.groups[1])
 
 		id, error := wa.socket_send_text(&peer.socket, "123@g.us", "hello group")
 		defer delete(id)
 
 		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
 		testing.expect(t, !peer.failed && peer.durable)
-		members, found := wa.state_store_get(&peer.store, .Sender_Key_Membership, "123@g.us|111:1@s.whatsapp.net")
+		members, found := wa.state_store_get(&peer.store, .Sender_Key_Membership, key_name)
 		testing.expect(t, found)
 		testing.expect(t, strings.contains(string(members), "222:1@s.whatsapp.net"))
 		testing.expect_value(t, strings.contains(string(members), "222:2@s.whatsapp.net"), !strict)
+
+		// Refusing 222:2 rotates the key, so its old chain cannot read this message.
+		testing.expect_value(t, group_sender_signing_key(&peer.store, key_name) == before, !strict)
 		testing.expect_value(t, len(peer.socket.identity_changes), 1)
 	}
+}
+
+// The current sender key's public signing key. Its chain advances on every
+// send, but this changes only when the key rotates.
+group_sender_signing_key :: proc(store: ^wa.State_Store, key_name: string) -> [32]u8 {
+	data, found := wa.state_store_get(store, .Sender_Key, key_name)
+	assert(found)
+	record := new(wa.Signal_Group_Record)
+	defer {
+		wa.signal_group_record_clear(record)
+		free(record)
+	}
+
+	assert(wa.signal_group_record_decode(record, data) == .None)
+	assert(record.count > 0)
+
+	return record.states[record.count - 1].signing_public
 }

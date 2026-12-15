@@ -242,6 +242,8 @@ Socket :: struct {
 	// Counts every noted change, so a caller can tell whether its own work
 	// noted one.
 	identity_change_count:       u64,
+	// Accepted keys whose transaction has not committed yet.
+	identity_pending:            [dynamic]Identity_Pending,
 	// A staged copy notes changes on the live socket it was made from.
 	identity_owner:              ^Socket,
 }
@@ -445,6 +447,8 @@ socket_close :: proc(socket: ^Socket) {
 	delete(socket.queue)
 	delete(socket.identity_changes)
 	socket.identity_changes = nil
+	delete(socket.identity_pending)
+	socket.identity_pending = nil
 	for &doc in socket.deferred_retries {
 		binary_document_destroy(&doc)
 	}
@@ -1141,7 +1145,7 @@ socket_poll :: proc(
 		return false, {kind = .Invalid_Config}
 	}
 
-	if socket_queue_unread(socket) > 0 {
+	if socket_queue_unread(socket) > 0 || len(socket.identity_changes) > 0 {
 		return true, {}
 	}
 

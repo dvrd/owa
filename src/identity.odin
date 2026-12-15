@@ -1,5 +1,6 @@
 package whatsapp
 
+import "core:bytes"
 import "core:log"
 import "core:strings"
 import "core:time"
@@ -13,10 +14,95 @@ import "core:time"
 // application calls socket_trust_identity.
 
 MAX_IDENTITY_CHANGES :: 256
+MAX_IDENTITY_PENDING :: 64
+
+// An accepted key not yet committed. It becomes an event once the live store
+// pins that key, and is dropped if the transaction is discarded and never
+// retried.
+Identity_Pending :: struct {
+	change:          Socket_Identity_Change,
+	address_storage: [128]u8,
+	address_size:    int,
+}
 
 // require_pinned_identity means the application manages pins itself.
 socket_identity_strict :: proc(socket: ^Socket) -> bool {
 	return socket.config.strict_identity || socket.config.require_pinned_identity
+}
+
+socket_identity_owner :: proc(socket: ^Socket) -> ^Socket {
+	return socket.identity_owner if socket.identity_owner != nil else socket
+}
+
+identity_change_make :: proc(
+	jid: string,
+	previous, current: [32]u8,
+	announced, trusted: bool,
+) -> Socket_Identity_Change {
+	change := Socket_Identity_Change {
+		previous  = previous,
+		current   = current,
+		announced = announced,
+		trusted   = trusted,
+	}
+
+	change.jid_size = copy(change.jid_storage[:], jid)
+
+	return change
+}
+
+// Record an accepted key whose transaction has not committed. The event is
+// published by socket_identity_changes_settle after the commit that pins it.
+socket_identity_change_stage :: proc(
+	socket: ^Socket,
+	jid, address: string,
+	previous, current: [32]u8,
+) {
+	target := socket_identity_owner(socket)
+	target.identity_change_count += 1
+
+	for &pending in target.identity_pending {
+		if pending.change.current == current &&
+		   string(pending.address_storage[:pending.address_size]) == address {
+			return
+		}
+	}
+
+	pending := Identity_Pending {
+		change = identity_change_make(jid, previous, current, false, true),
+	}
+
+	pending.address_size = copy(pending.address_storage[:], address)
+
+	if len(target.identity_pending) >= MAX_IDENTITY_PENDING {
+		ordered_remove(&target.identity_pending, 0)
+	}
+
+	if _, e := append(&target.identity_pending, pending); e != nil {
+		log.warn("WhatsApp identity change event dropped:", e)
+	}
+}
+
+// Publish staged changes whose key the live store now pins.
+socket_identity_changes_settle :: proc(socket: ^Socket) {
+	if socket == nil || socket.store == nil {
+		return
+	}
+
+	for i := 0; i < len(socket.identity_pending); {
+		pending := &socket.identity_pending[i]
+		address := string(pending.address_storage[:pending.address_size])
+		pin, pinned := state_store_get(socket.store, .Identity, address)
+
+		if !pinned || !bytes.equal(pin, pending.change.current[:]) {
+			i += 1
+			continue
+		}
+
+		change := pending.change
+		ordered_remove(&socket.identity_pending, i)
+		socket_identity_change_publish(socket, change)
+	}
 }
 
 // Queue an event for socket_read. A staged socket notes on the live one.
@@ -26,23 +112,18 @@ socket_identity_change_note :: proc(
 	previous, current: [32]u8,
 	announced, trusted: bool,
 ) {
-	target := socket.identity_owner if socket.identity_owner != nil else socket
-
-	change := Socket_Identity_Change {
-		previous  = previous,
-		current   = current,
-		announced = announced,
-		trusted   = trusted,
-	}
-
-	change.jid_size = copy(change.jid_storage[:], jid)
+	target := socket_identity_owner(socket)
 	target.identity_change_count += 1
+	socket_identity_change_publish(target, identity_change_make(jid, previous, current, announced, trusted))
+}
 
+socket_identity_change_publish :: proc(target: ^Socket, change: Socket_Identity_Change) {
+	change := change
 	log.warnf(
 		"WhatsApp identity key changed for %s (announced %v, trusted %v)",
-		jid,
-		announced,
-		trusted,
+		socket_identity_change_jid(&change),
+		change.announced,
+		change.trusted,
 	)
 
 	// An application that never reads keeps only the newest changes.
@@ -244,6 +325,11 @@ socket_identity_notification :: proc(socket: ^Socket, node: Binary_Node) -> Sock
 
 	if e := socket_privacy_token_reissue(socket, bare, time.to_unix_seconds(time.now()));
 	   e.kind != .None {
+		// A failed write closes the session and frees this notification.
+		if socket.phase == .Failed || socket.phase == .Closed {
+			return e
+		}
+
 		log.warn("WhatsApp privacy token not reissued after an identity change:", e.kind)
 	}
 

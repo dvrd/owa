@@ -1829,42 +1829,57 @@ socket_group_send_prepared :: proc(
 	staged.store = &candidate
 	staged.config.peer_record_retention = socket.config.peer_record_retention
 
-	if sender_error := socket_group_sender_prepare(staged, record, key_name, members, only_device);
-	   sender_error.kind != .None {
-		return "", sender_error
-	}
-
-	padded_distribution, distribution_error := socket_group_distribution_pad(group, record)
-	if distribution_error.kind != .None {
-		return "", distribution_error
-	}
-	defer {
-		crypto.zero_explicit(raw_data(padded_distribution), len(padded_distribution))
-		delete(padded_distribution)
-	}
-
-	participants, participant_error := socket_group_participants_prepare(
-		socket,
-		staged,
-		devices,
-		padded_distribution,
-		media_type,
-		message_stanza_extras(protobuf).reaction,
-	)
-	if participant_error.kind != .None {
-		return "", participant_error
-	}
-	defer socket_group_participants_destroy(&participants)
-
 	delivered := members
 	filtered: string
 	defer delete(filtered)
 
-	if len(participants.skipped) > 0 {
-		// A device refused under strict_identity does not get this sender
-		// key. Leaving it out of the membership rotates the key once the
-		// application trusts the device and the next send includes it.
-		if only_device != "" || participants.count == 0 {
+	kept: [dynamic]string
+	defer delete(kept)
+
+	recipients := devices
+	participants: Socket_Group_Participants
+	defer socket_group_participants_destroy(&participants)
+
+	// A device refused under strict_identity must not read this message. When
+	// one is refused, the sender key is chosen again for the devices that
+	// remain: their membership differs from the stored one, so the key
+	// rotates unless the refused device was already left out of it. Their
+	// distributions are encrypted again under that key.
+	for pass in 0 ..< 2 {
+		signal_group_record_clear(record)
+
+		if sender_error := socket_group_sender_prepare(staged, record, key_name, delivered, only_device);
+		   sender_error.kind != .None {
+			return "", sender_error
+		}
+
+		padded_distribution, distribution_error := socket_group_distribution_pad(group, record)
+		if distribution_error.kind != .None {
+			return "", distribution_error
+		}
+
+		socket_group_participants_destroy(&participants)
+		participant_error: Socket_Error
+		participants, participant_error = socket_group_participants_prepare(
+			socket,
+			staged,
+			recipients,
+			padded_distribution,
+			media_type,
+			message_stanza_extras(protobuf).reaction,
+		)
+		crypto.zero_explicit(raw_data(padded_distribution), len(padded_distribution))
+		delete(padded_distribution)
+
+		if participant_error.kind != .None {
+			return "", participant_error
+		}
+
+		if len(participants.skipped) == 0 {
+			break
+		}
+
+		if pass > 0 || only_device != "" || participants.count == 0 {
 			return "", {kind = .Identity_Changed}
 		}
 
@@ -1875,6 +1890,16 @@ socket_group_send_prepared :: proc(
 		}
 
 		delivered = filtered
+
+		for device in devices {
+			if !slice.contains(participants.skipped[:], device) {
+				if _, e := append(&kept, device); e != nil {
+					return "", {kind = .Allocation_Failed, allocation = e}
+				}
+			}
+		}
+
+		recipients = kept[:]
 	}
 
 	return socket_group_payload_send(
@@ -2055,6 +2080,12 @@ socket_outgoing_identity_change :: proc(
 ) -> Socket_Error {
 	pin, pinned := state_store_get(store, .Identity, address)
 	if !pinned || len(pin) != 32 {
+		// Under require_pinned_identity the application pins keys itself.
+		// Report the unpinned key so a fanout skips only this device.
+		if !pinned && socket.config.require_pinned_identity {
+			socket_identity_change_note(socket, jid, {}, bundle.identity_public, false, false)
+		}
+
 		return {kind = .Identity_Changed}
 	}
 
@@ -2071,7 +2102,7 @@ socket_outgoing_identity_change :: proc(
 		return e
 	}
 
-	socket_identity_change_note(socket, jid, previous, bundle.identity_public, false, true)
+	socket_identity_change_stage(socket, jid, address, previous, bundle.identity_public)
 
 	return {}
 }
