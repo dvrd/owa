@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-700 entries across 23 source files. Select a function to open its declaration.
+712 entries across 24 source files. Select a function to open its declaration.
 
 Owa runs a WebSocket handle on a Surf client behind its synchronous socket API. Surf resolves the hostname, verifies TLS, upgrades the connection and reassembles WebSocket messages. Owa owns the WhatsApp frame envelope, Noise handshake, certificate pin and transport encryption. One pending read can survive a poll timeout or an HTTP worker wakeup. History queries retain their original deadline across unrelated messages. If that deadline expires between pieces of a WhatsApp envelope, owa returns `Query_Timeout` and resumes the envelope on the next read. A peer disconnect during the same envelope still fails the session. The socket uses WhatsApp’s encrypted keepalive IQs.
 
@@ -63,6 +63,16 @@ The vote key comes from the secret, the poll ID, the poll sender and the voter, 
 
 Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The default uses platform trust. The socket returns `Invalid_Config` for client credentials or a TLS session cache on this API. Custom HTTP executors receive a `surf.Request`. Keep explicit roots alive through `socket_close`. Set `pool_media_downloads = true` before connecting to reuse a Surf HTTP client on the socket’s async runtime for online media downloads. Each descriptor sets its own ciphertext limit and owa verifies the ciphertext hash, MAC and plaintext hash. Provisioning downloads and custom executors keep their existing paths.
 
+### Contact identity changes
+
+A contact's identity key changes when they reinstall WhatsApp or move to a new phone. Owa pins the first key it sees for each device. By default it then handles a different key as WhatsApp does. When a received prekey message or a fetched key bundle carries a new key, owa drops that device's sessions and sender keys, pins the new key in the same transaction and carries on with the message or send. When the server sends `<notification type="encrypt">` with `<identity>` for a number, owa drops the pins, sessions and sender keys of all that number's devices. It also sends this account's privacy token to the number again if it was issued in the current window, as whatsmeow does.
+
+Each change is reported by an `Identity_Change` event from `socket_read`, after any message that was already decrypted. `Socket_Event.identity` holds the device JID (read it with `socket_identity_change_jid`), the old and new keys, whether the server announced the change, and whether owa applied it. A notice names a number, not a key, so both keys are zero for it. Events are kept in memory only, and the 256 newest wait for the application. An event can repeat when the message or send that found the key fails later.
+
+Set `Socket_Config.strict_identity` to keep the old pin until the application calls `socket_trust_identity`. `require_pinned_identity` implies it. In strict mode a message under a new key is acknowledged and refused with a retry receipt, so the sender's resend decrypts once the key is trusted. A send skips only the refused device. A private send fails with `Identity_Changed` only when none of the contact's devices remain, and a group send leaves the device out of the sender-key membership, so the key rotates once the device is trusted. A notice changes nothing in strict mode apart from the event.
+
+In either mode a message refused with `Identity_Changed` is acknowledged and does not end the connection.
+
 | Source file | Functions |
 |---|---:|
 | [src/addressing.odin](#file-src-addressing-odin) | 37 |
@@ -78,15 +88,16 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [src/signal_curve25519.odin](#file-src-signal-curve25519-odin) | 4 |
 | [src/contact_sync.odin](#file-src-contact-sync-odin) | 24 |
 | [src/contacts.odin](#file-src-contacts-odin) | 5 |
+| [src/identity.odin](#file-src-identity-odin) | 7 |
 | [src/media.odin](#file-src-media-odin) | 91 |
 | [src/pairing.odin](#file-src-pairing-odin) | 64 |
 | [src/buttons.odin](#file-src-buttons-odin) | 20 |
 | [src/poll.odin](#file-src-poll-odin) | 19 |
 | [src/protobuf.odin](#file-src-protobuf-odin) | 47 |
 | [src/receive.odin](#file-src-receive-odin) | 65 |
-| [src/send.odin](#file-src-send-odin) | 51 |
+| [src/send.odin](#file-src-send-odin) | 53 |
 | [src/signal.odin](#file-src-signal-odin) | 75 |
-| [src/socket.odin](#file-src-socket-odin) | 32 |
+| [src/socket.odin](#file-src-socket-odin) | 33 |
 | [src/state_store.odin](#file-src-state-store-odin) | 21 |
 
 <a id="file-src-addressing-odin"></a>
@@ -397,6 +408,20 @@ Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The defa
 | [`search_contact_jids`](../../src/contacts.odin#L85) | Return ordered JIDs whose owner-saved names contain the case-insensitive query, together with sync status. |
 | [`contact_name_valid`](../../src/contacts.odin#L157) | Validate the UTF-8, length and separator constraints of a stored or queried name. |
 
+<a id="file-src-identity-odin"></a>
+
+## src/identity.odin
+
+| Function | Behavior |
+|---|---|
+| [`socket_identity_strict`](../../src/identity.odin#L18) | Report whether a changed key is refused: `strict_identity` or `require_pinned_identity` is set. |
+| [`socket_identity_change_note`](../../src/identity.odin#L23) | Queue an `Identity_Change` event on the live socket, keeping the 256 newest. |
+| [`identity_record_address`](../../src/identity.odin#L60) | Name the Signal address an identity, session or sender-key record belongs to. |
+| [`identity_address_of_user`](../../src/identity.odin#L85) | Report whether an address is a number's bare address or one of its devices. |
+| [`identity_records_delete`](../../src/identity.odin#L111) | Delete the sessions, sender keys and optionally pins of one device or of every device of a number. |
+| [`socket_identity_replace_stage`](../../src/identity.odin#L172) | Pin a new key for a device and drop its sessions and sender keys in the caller's transaction. |
+| [`socket_identity_notification`](../../src/identity.odin#L192) | Handle the server's identity notice: clear the number's pins and sessions unless strict, reissue the privacy token and report the change. |
+
 <a id="file-src-media-odin"></a>
 
 ## src/media.odin
@@ -643,9 +668,11 @@ before allocating a destination. Pass the original message and buffer to
 | [`privacy_token_for_send`](../../src/privacy_token.odin#L107) | Return the contact’s unexpired token from the store, or nil. |
 | [`socket_privacy_token_notification`](../../src/privacy_token.odin#L129) | Store the trusted_contact tokens of a privacy_token notification, keeping the issuance time and any newer token. |
 | [`socket_privacy_token_issue`](../../src/privacy_token.odin#L213) | Issue this account’s token to a contact once per seven-day bucket and record when. |
-| [`socket_privacy_token_after_send`](../../src/privacy_token.odin#L275) | Issue the token after a successful send and log, rather than return, a failure. |
-| [`privacy_token_append`](../../src/privacy_token.odin#L283) | Add the contact’s unexpired token to a stanza as a tctoken child when there is room. |
-| [`socket_own_user`](../../src/privacy_token.odin#L303) | Report whether a JID names this account under its phone number or LID. |
+| [`socket_privacy_token_write`](../../src/privacy_token.odin#L251) | Send this account's token to a contact with a given issuance time. |
+| [`socket_privacy_token_reissue`](../../src/privacy_token.odin#L285) | Send the token issued in the current window again after the contact registers again. |
+| [`socket_privacy_token_after_send`](../../src/privacy_token.odin#L307) | Issue the token after a successful send and log, rather than return, a failure. |
+| [`privacy_token_append`](../../src/privacy_token.odin#L315) | Add the contact’s unexpired token to a stanza as a tctoken child when there is room. |
+| [`socket_own_user`](../../src/privacy_token.odin#L335) | Report whether a JID names this account under its phone number or LID. |
 
 ## src/protobuf.odin
 
@@ -706,72 +733,72 @@ before allocating a destination. Pass the original message and buffer to
 | Function | Behavior |
 |---|---|
 | [`socket_process_node`](../../src/receive.odin#L17) | Dispatch incoming stanzas to message, acknowledgement and retry handlers. |
-| [`socket_message_receipts_send`](../../src/receive.odin#L71) | Send the delivery, history and stanza acknowledgements needed for an incoming message. |
-| [`message_unavailable`](../../src/receive.odin#L111) | Report an unavailable placeholder: an unavailable child and no enc. |
-| [`socket_message_node_process`](../../src/receive.odin#L120) | Process an incoming message node and send acknowledgements or a retry request. |
-| [`socket_message_ack_process`](../../src/receive.odin#L174) | Apply a server acknowledgement to the durable outbound message record. |
-| [`socket_process_message`](../../src/receive.odin#L220) | Validate the message route, decrypt it and commit its durable outcome. |
-| [`message_sender_unsupported`](../../src/receive.odin#L378) | Report a well-formed sender on a server the library never processes, such as a newsletter, bot, broadcast list or interop user. |
-| [`socket_message_route_decode`](../../src/receive.odin#L394) | Extract and validate the group, participant and stanza ID of an incoming message. |
-| [`socket_message_processed_commit`](../../src/receive.odin#L422) | Persist a processed-message marker alongside staged state changes. |
-| [`socket_message_cipher_decrypt`](../../src/receive.odin#L434) | Decrypt a group or pairwise ciphertext with the correct sender state. |
-| [`socket_message_distribution_install`](../../src/receive.odin#L490) | Install a sender-key distribution carried in a decrypted message. |
-| [`socket_message_child_decrypt`](../../src/receive.odin#L540) | Decrypt one encrypted child, remove padding and process key distributions. |
-| [`message_encryption_nack_reason`](../../src/receive.odin#L615) | Choose a negative-acknowledgement reason for unsupported encryption. |
-| [`socket_message_payload_decrypt`](../../src/receive.odin#L642) | Dispatch encrypted children and select the decrypted message payload. |
-| [`socket_message_control_commit`](../../src/receive.odin#L751) | Recognize an internal control message and commit its processed marker. |
-| [`socket_message_event_commit`](../../src/receive.odin#L882) | Stage the incoming message for durable delivery and return a socket event. |
-| [`socket_pairwise_decrypt`](../../src/receive.odin#L950) | Decrypt pairwise data with current or archived sessions and stage resulting state. |
-| [`socket_pairwise_state_load`](../../src/receive.odin#L1039) | Load the current session and stored identity pin for a sender. |
-| [`socket_pairwise_prekey_archive_select`](../../src/receive.odin#L1067) | Select an archived session matching the incoming prekey message. |
-| [`socket_pairwise_one_time_prekey_load`](../../src/receive.odin#L1118) | Load the one-time prekey needed by the incoming session. |
-| [`socket_pairwise_prekey_open`](../../src/receive.odin#L1141) | Open a prekey envelope with the appropriate session and key material. |
-| [`socket_pairwise_whisper_open`](../../src/receive.odin#L1202) | Try current or archived receiving sessions for a Whisper message. |
-| [`socket_pairwise_decryption_stage`](../../src/receive.odin#L1257) | Stage identity, session and consumed-key changes following successful decryption. |
-| [`socket_stage_group`](../../src/receive.odin#L1291) | Serialize and stage an updated group sender-key record. |
-| [`socket_message_unpad`](../../src/receive.odin#L1320) | Check and strip the repeated padding bytes from a message. |
-| [`socket_store_clone`](../../src/receive.odin#L1340) | Clone the socket's durable store for a transaction. |
-| [`socket_store_commit`](../../src/receive.odin#L1421) | Persist and install a candidate store, then clean up consumed prekeys. |
-| [`socket_inbox_id_valid`](../../src/receive.odin#L1442) | Check a stanza ID before using it in an inbox record name. |
-| [`socket_receive_group_valid`](../../src/receive.odin#L1456) | Validate an inbound group address for the receive path. |
-| [`socket_inbox_key`](../../src/receive.odin#L1476) | Compute an inbox record key using the socket's current address mappings. |
-| [`socket_inbox_key_store`](../../src/receive.odin#L1490) | Build the inbox key from the group, canonical sender and stanza ID. |
-| [`socket_sender_is_self`](../../src/receive.odin#L1510) | Check whether the address identifies this account using the socket's state. |
-| [`socket_sender_is_self_store`](../../src/receive.odin#L1518) | Resolve a sender against the supplied store and account identities. |
-| [`socket_message_new`](../../src/receive.odin#L1577) | Construct a received message with owned copies of its data. |
-| [`socket_inbox_stage`](../../src/receive.odin#L1643) | Serialize a received message into a candidate inbox record. |
-| [`socket_message_complete`](../../src/receive.odin#L1698) | Commit completion of delivery by marking it processed and deleting its inbox entry. |
-| [`socket_inbox_restore`](../../src/receive.odin#L2135) | Rebuild the pending message queue from durable inbox entries. |
-| [`socket_inbox_record_restore`](../../src/receive.odin#L2148) | Decode and validate a stored inbox entry as a received message. |
-| [`socket_cleanup_consumed_prekeys`](../../src/receive.odin#L2219) | Remove prekeys marked consumed by committed decryption and save the prekey store. |
-| [`socket_retry_counter_read`](../../src/receive.odin#L2265) | Decode the retry attempt count and timestamp from a stored record. |
-| [`socket_retry_counter_set`](../../src/receive.odin#L2292) | Store the retry count with the current timestamp. |
-| [`socket_retry_prekeys_exhausted`](../../src/receive.odin#L2312) | Persist the terminal retry count when a new prekey cannot be issued. |
-| [`socket_retry_keys_prepare`](../../src/receive.odin#L2360) | Generate and persist the keys required for a retry receipt. |
-| [`socket_retry_body_prepare`](../../src/receive.odin#L2413) | Build the retry count, registration and optional key child nodes. |
-| [`socket_retry_receipt_send`](../../src/receive.odin#L2451) | Write the encoded retry receipt to the socket. |
-| [`socket_request_retry`](../../src/receive.odin#L2490) | Validate an incoming message's retry eligibility, persist the attempt and send the receipt. |
-| [`socket_archive_session`](../../src/receive.odin#L2544) | Archive a pairwise session under its identity and prune displaced archives. |
-| [`socket_send_delivery_receipt`](../../src/receive.odin#L2585) | Build and send a delivery receipt for the incoming stanza. |
-| [`encode_current_unix_timestamp`](../../src/receive.odin#L2651) | Encode the current time as a processed-message timestamp. |
-| [`processed_history_receipt`](../../src/receive.odin#L2659) | Check whether a durable processed marker requests a history-sync receipt on redelivery. |
-| [`socket_processed_set`](../../src/receive.odin#L2663) | Store a timestamped marker for a processed message. |
-| [`unwrap_protocol_message`](../../src/receive.odin#L2681) | Find the protocol payload in a decrypted message through supported wrappers. |
-| [`message_contains_history_sync_notification`](../../src/receive.odin#L2749) | Detect a history sync notification inside supported message wrappers. |
-| [`socket_protocol_has_history`](../../src/receive.odin#L2753) | Check a protocol message for a history sync field. |
-| [`socket_send_history_receipt`](../../src/receive.odin#L2758) | Send the history-sync receipt to the appropriate account address. |
-| [`socket_defer_retry`](../../src/receive.odin#L2806) | Queue an owned copy of an incoming retry request for deferred processing. |
-| [`socket_acknowledge`](../../src/receive.odin#L2850) | Send the stanza acknowledgement with the original routing attributes. |
-| [`socket_retry_outgoing`](../../src/receive.odin#L2916) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
-| [`socket_retry_session_archive`](../../src/receive.odin#L3042) | Resolve and archive the current session before retrying delivery. |
-| [`socket_replay_outbox`](../../src/receive.odin#L3103) | Resend the wire bytes for durable pending outbound messages. |
-| [`socket_trust_identity`](../../src/receive.odin#L3128) | Commit an explicitly trusted identity for the device. |
-| [`socket_prune_pending_ids`](../../src/receive.odin#L3187) | Collect pending message IDs that must survive pruning. |
-| [`socket_retry_record_id`](../../src/receive.odin#L3230) | Extract a message ID from a retry record name. |
-| [`socket_prune_retry_record`](../../src/receive.odin#L3250) | Check retry metadata for expiry and migrate its timestamp when needed. |
-| [`socket_prune_record`](../../src/receive.odin#L3288) | Determine whether a stored record is eligible for expiry. |
-| [`socket_prune_state`](../../src/receive.odin#L3498) | Prune eligible expired records in a single store transaction. |
-| [`socket_message_alias_stage`](../../src/receive.odin#L3626) | Stage phone/LID aliases learned from an incoming message. |
+| [`socket_message_receipts_send`](../../src/receive.odin#L75) | Send the delivery, history and stanza acknowledgements needed for an incoming message. |
+| [`message_unavailable`](../../src/receive.odin#L115) | Report an unavailable placeholder: an unavailable child and no enc. |
+| [`socket_message_node_process`](../../src/receive.odin#L124) | Process an incoming message node and send acknowledgements or a retry request. |
+| [`socket_message_ack_process`](../../src/receive.odin#L195) | Apply a server acknowledgement to the durable outbound message record. |
+| [`socket_process_message`](../../src/receive.odin#L241) | Validate the message route, decrypt it and commit its durable outcome. |
+| [`message_sender_unsupported`](../../src/receive.odin#L399) | Report a well-formed sender on a server the library never processes, such as a newsletter, bot, broadcast list or interop user. |
+| [`socket_message_route_decode`](../../src/receive.odin#L415) | Extract and validate the group, participant and stanza ID of an incoming message. |
+| [`socket_message_processed_commit`](../../src/receive.odin#L443) | Persist a processed-message marker alongside staged state changes. |
+| [`socket_message_cipher_decrypt`](../../src/receive.odin#L455) | Decrypt a group or pairwise ciphertext with the correct sender state. |
+| [`socket_message_distribution_install`](../../src/receive.odin#L511) | Install a sender-key distribution carried in a decrypted message. |
+| [`socket_message_child_decrypt`](../../src/receive.odin#L561) | Decrypt one encrypted child, remove padding and process key distributions. |
+| [`message_encryption_nack_reason`](../../src/receive.odin#L636) | Choose a negative-acknowledgement reason for unsupported encryption. |
+| [`socket_message_payload_decrypt`](../../src/receive.odin#L663) | Dispatch encrypted children and select the decrypted message payload. |
+| [`socket_message_control_commit`](../../src/receive.odin#L773) | Recognize an internal control message and commit its processed marker. |
+| [`socket_message_event_commit`](../../src/receive.odin#L904) | Stage the incoming message for durable delivery and return a socket event. |
+| [`socket_pairwise_decrypt`](../../src/receive.odin#L972) | Decrypt pairwise data with current or archived sessions and stage resulting state. |
+| [`socket_pairwise_state_load`](../../src/receive.odin#L1062) | Load the current session and stored identity pin for a sender. |
+| [`socket_pairwise_prekey_archive_select`](../../src/receive.odin#L1090) | Select an archived session matching the incoming prekey message. |
+| [`socket_pairwise_one_time_prekey_load`](../../src/receive.odin#L1141) | Load the one-time prekey needed by the incoming session. |
+| [`socket_pairwise_prekey_open`](../../src/receive.odin#L1164) | Open a prekey envelope with the appropriate session and key material. |
+| [`socket_pairwise_whisper_open`](../../src/receive.odin#L1239) | Try current or archived receiving sessions for a Whisper message. |
+| [`socket_pairwise_decryption_stage`](../../src/receive.odin#L1300) | Stage identity, session and consumed-key changes following successful decryption. |
+| [`socket_stage_group`](../../src/receive.odin#L1334) | Serialize and stage an updated group sender-key record. |
+| [`socket_message_unpad`](../../src/receive.odin#L1363) | Check and strip the repeated padding bytes from a message. |
+| [`socket_store_clone`](../../src/receive.odin#L1383) | Clone the socket's durable store for a transaction. |
+| [`socket_store_commit`](../../src/receive.odin#L1464) | Persist and install a candidate store, then clean up consumed prekeys. |
+| [`socket_inbox_id_valid`](../../src/receive.odin#L1485) | Check a stanza ID before using it in an inbox record name. |
+| [`socket_receive_group_valid`](../../src/receive.odin#L1499) | Validate an inbound group address for the receive path. |
+| [`socket_inbox_key`](../../src/receive.odin#L1519) | Compute an inbox record key using the socket's current address mappings. |
+| [`socket_inbox_key_store`](../../src/receive.odin#L1533) | Build the inbox key from the group, canonical sender and stanza ID. |
+| [`socket_sender_is_self`](../../src/receive.odin#L1553) | Check whether the address identifies this account using the socket's state. |
+| [`socket_sender_is_self_store`](../../src/receive.odin#L1561) | Resolve a sender against the supplied store and account identities. |
+| [`socket_message_new`](../../src/receive.odin#L1620) | Construct a received message with owned copies of its data. |
+| [`socket_inbox_stage`](../../src/receive.odin#L1686) | Serialize a received message into a candidate inbox record. |
+| [`socket_message_complete`](../../src/receive.odin#L1741) | Commit completion of delivery by marking it processed and deleting its inbox entry. |
+| [`socket_inbox_restore`](../../src/receive.odin#L2178) | Rebuild the pending message queue from durable inbox entries. |
+| [`socket_inbox_record_restore`](../../src/receive.odin#L2191) | Decode and validate a stored inbox entry as a received message. |
+| [`socket_cleanup_consumed_prekeys`](../../src/receive.odin#L2262) | Remove prekeys marked consumed by committed decryption and save the prekey store. |
+| [`socket_retry_counter_read`](../../src/receive.odin#L2308) | Decode the retry attempt count and timestamp from a stored record. |
+| [`socket_retry_counter_set`](../../src/receive.odin#L2335) | Store the retry count with the current timestamp. |
+| [`socket_retry_prekeys_exhausted`](../../src/receive.odin#L2355) | Persist the terminal retry count when a new prekey cannot be issued. |
+| [`socket_retry_keys_prepare`](../../src/receive.odin#L2403) | Generate and persist the keys required for a retry receipt. |
+| [`socket_retry_body_prepare`](../../src/receive.odin#L2456) | Build the retry count, registration and optional key child nodes. |
+| [`socket_retry_receipt_send`](../../src/receive.odin#L2494) | Write the encoded retry receipt to the socket. |
+| [`socket_request_retry`](../../src/receive.odin#L2533) | Validate an incoming message's retry eligibility, persist the attempt and send the receipt. |
+| [`socket_archive_session`](../../src/receive.odin#L2587) | Archive a pairwise session under its identity and prune displaced archives. |
+| [`socket_send_delivery_receipt`](../../src/receive.odin#L2628) | Build and send a delivery receipt for the incoming stanza. |
+| [`encode_current_unix_timestamp`](../../src/receive.odin#L2694) | Encode the current time as a processed-message timestamp. |
+| [`processed_history_receipt`](../../src/receive.odin#L2702) | Check whether a durable processed marker requests a history-sync receipt on redelivery. |
+| [`socket_processed_set`](../../src/receive.odin#L2706) | Store a timestamped marker for a processed message. |
+| [`unwrap_protocol_message`](../../src/receive.odin#L2724) | Find the protocol payload in a decrypted message through supported wrappers. |
+| [`message_contains_history_sync_notification`](../../src/receive.odin#L2792) | Detect a history sync notification inside supported message wrappers. |
+| [`socket_protocol_has_history`](../../src/receive.odin#L2796) | Check a protocol message for a history sync field. |
+| [`socket_send_history_receipt`](../../src/receive.odin#L2801) | Send the history-sync receipt to the appropriate account address. |
+| [`socket_defer_retry`](../../src/receive.odin#L2849) | Queue an owned copy of an incoming retry request for deferred processing. |
+| [`socket_acknowledge`](../../src/receive.odin#L2893) | Send the stanza acknowledgement with the original routing attributes. |
+| [`socket_retry_outgoing`](../../src/receive.odin#L2959) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
+| [`socket_retry_session_archive`](../../src/receive.odin#L3085) | Resolve and archive the current session before retrying delivery. |
+| [`socket_replay_outbox`](../../src/receive.odin#L3146) | Resend the wire bytes for durable pending outbound messages. |
+| [`socket_trust_identity`](../../src/receive.odin#L3171) | Commit an explicitly trusted identity for the device. |
+| [`socket_prune_pending_ids`](../../src/receive.odin#L3208) | Collect pending message IDs that must survive pruning. |
+| [`socket_retry_record_id`](../../src/receive.odin#L3251) | Extract a message ID from a retry record name. |
+| [`socket_prune_retry_record`](../../src/receive.odin#L3271) | Check retry metadata for expiry and migrate its timestamp when needed. |
+| [`socket_prune_record`](../../src/receive.odin#L3309) | Determine whether a stored record is eligible for expiry. |
+| [`socket_prune_state`](../../src/receive.odin#L3519) | Prune eligible expired records in a single store transaction. |
+| [`socket_message_alias_stage`](../../src/receive.odin#L3647) | Stage phone/LID aliases learned from an incoming message. |
 
 <a id="file-src-send-odin"></a>
 
@@ -794,43 +821,45 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_send_private_device`](../../src/send.odin#L441) | Encrypt and send a message to one device, keeping its content for resends unless a resend is sending it. A retry resend carries its attempt count, `device_fanout="false"` and the receipt’s recipient. |
 | [`device_sent_message_encode`](../../src/send.odin#L681) | Wrap a payload as the DeviceSentMessage this account's other devices receive, with its messageContextInfo beside it. |
 | [`socket_send_private_devices`](../../src/send.odin#L732) | Look up the person's devices and this account's other devices, encrypt the message for each, and commit the sessions, stanza and content before writing. |
-| [`socket_send_group`](../../src/send.odin#L981) | Resolve group recipients and send or replay an encrypted outbound message. |
-| [`socket_group_device_select`](../../src/send.odin#L1060) | Resolve device addresses and select recipients for the group send. |
-| [`socket_group_sender_prepare`](../../src/send.odin#L1115) | Load or create the sending chain for this group and recipient set. |
-| [`socket_group_distribution_pad`](../../src/send.odin#L1150) | Encode and pad a sender-key distribution message. |
-| [`socket_group_participants_destroy`](../../src/send.odin#L1196) | Free the transient per-device participant data. |
-| [`socket_group_distribution_encrypt`](../../src/send.odin#L1209) | Encrypt a sender-key distribution for one device and stage its session. |
-| [`socket_group_participants_prepare`](../../src/send.odin#L1246) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
-| [`socket_group_sender_stage`](../../src/send.odin#L1317) | Stage the updated sender-key record in the candidate store. |
-| [`socket_group_stanza_wire`](../../src/send.odin#L1353) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
-| [`socket_group_stanza_encode`](../../src/send.odin#L1428) | Prepare any required device identity and encode the group stanza. |
-| [`socket_group_content_stage`](../../src/send.odin#L1472) | Stage the original message content and destination for future retry. |
-| [`socket_group_existing_send`](../../src/send.odin#L1509) | Recognize an existing message ID and replay a pending send when appropriate. |
-| [`socket_group_existing_intent`](../../src/send.odin#L1541) | Check that stored content and destination match the requested message ID. |
-| [`socket_group_pending_replay`](../../src/send.odin#L1592) | Write the saved wire bytes for a pending outbound message. |
-| [`socket_group_outbound_commit`](../../src/send.odin#L1644) | Durably commit the outbound intent, wire bytes and encryption state. |
-| [`socket_group_dispatch`](../../src/send.odin#L1661) | Choose a message ID, encode and commit the stanza, then send it. |
-| [`socket_group_payload_send`](../../src/send.odin#L1720) | Pad and encrypt the group payload and stage the updated sender chain. |
-| [`socket_group_send_prepared`](../../src/send.odin#L1763) | Prepare sender keys and participant distributions before dispatch. |
-| [`socket_stage_session`](../../src/send.odin#L1842) | Serialize and stage a pairwise Signal session in the candidate store. |
-| [`socket_outgoing_session`](../../src/send.odin#L1882) | Load an outbound session or establish one from the recipient's prekey bundle. |
-| [`socket_outgoing_identity_validate`](../../src/send.odin#L1954) | Check the recipient identity against the stored identity pin. |
-| [`socket_outgoing_session_cached`](../../src/send.odin#L1971) | Decode a cached session and check its remote identity. |
-| [`socket_outgoing_keys_query`](../../src/send.odin#L1991) | Query the encryption key bundle for a destination device. |
-| [`socket_group_devices`](../../src/send.odin#L2020) | Collect the group's users and query their eligible devices. |
-| [`socket_group_users_collect`](../../src/send.odin#L2086) | Build the distinct user addresses needed for group device discovery. |
-| [`socket_group_devices_append`](../../src/send.odin#L2138) | Append eligible device JIDs while excluding the sending device. |
-| [`socket_group_devices_batch`](../../src/send.odin#L2179) | Query one batch of users and append the devices in the response. |
-| [`pad_outbound_message`](../../src/send.odin#L2231) | Append a randomly chosen length of repeated padding bytes to a message. |
-| [`generate_outbound_message_id`](../../src/send.odin#L2244) | Generate a WhatsApp outbound message ID using random bytes. |
-| [`socket_same_device`](../../src/send.odin#L2250) | Compare the user, device and addressing domain of two device JIDs. |
-| [`socket_send_primary_device_message`](../../src/send.odin#L2265) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
-| [`message_stanza_extras`](../../src/send.odin#L2447) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
-| [`message_reaction`](../../src/send.odin#L2497) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
-| [`message_media`](../../src/send.odin#L2461) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
-| [`message_native_flow`](../../src/send.odin#L2533) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
-| [`stanza_extras_type`](../../src/send.odin#L2580) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
-| [`stanza_extras_append`](../../src/send.odin#L2598) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
+| [`socket_send_group`](../../src/send.odin#L990) | Resolve group recipients and send or replay an encrypted outbound message. |
+| [`socket_group_device_select`](../../src/send.odin#L1069) | Resolve device addresses and select recipients for the group send. |
+| [`socket_group_sender_prepare`](../../src/send.odin#L1124) | Load or create the sending chain for this group and recipient set. |
+| [`socket_group_distribution_pad`](../../src/send.odin#L1159) | Encode and pad a sender-key distribution message. |
+| [`socket_group_participants_destroy`](../../src/send.odin#L1210) | Free the transient per-device participant data. |
+| [`socket_group_distribution_encrypt`](../../src/send.odin#L1224) | Encrypt a sender-key distribution for one device and stage its session. |
+| [`socket_group_participants_prepare`](../../src/send.odin#L1261) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
+| [`socket_group_sender_stage`](../../src/send.odin#L1350) | Stage the updated sender-key record in the candidate store. |
+| [`socket_group_stanza_wire`](../../src/send.odin#L1386) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
+| [`socket_group_stanza_encode`](../../src/send.odin#L1461) | Prepare any required device identity and encode the group stanza. |
+| [`socket_group_content_stage`](../../src/send.odin#L1505) | Stage the original message content and destination for future retry. |
+| [`socket_group_existing_send`](../../src/send.odin#L1542) | Recognize an existing message ID and replay a pending send when appropriate. |
+| [`socket_group_existing_intent`](../../src/send.odin#L1574) | Check that stored content and destination match the requested message ID. |
+| [`socket_group_pending_replay`](../../src/send.odin#L1625) | Write the saved wire bytes for a pending outbound message. |
+| [`socket_group_outbound_commit`](../../src/send.odin#L1677) | Durably commit the outbound intent, wire bytes and encryption state. |
+| [`socket_group_dispatch`](../../src/send.odin#L1694) | Choose a message ID, encode and commit the stanza, then send it. |
+| [`socket_group_payload_send`](../../src/send.odin#L1753) | Pad and encrypt the group payload and stage the updated sender chain. |
+| [`socket_group_send_prepared`](../../src/send.odin#L1796) | Prepare sender keys and participant distributions before dispatch. |
+| [`socket_group_members_without`](../../src/send.odin#L1896) | Join a group's device list without the devices strict mode refused. |
+| [`socket_stage_session`](../../src/send.odin#L1916) | Serialize and stage a pairwise Signal session in the candidate store. |
+| [`socket_outgoing_session`](../../src/send.odin#L1956) | Load an outbound session or establish one from the recipient's prekey bundle. |
+| [`socket_outgoing_identity_validate`](../../src/send.odin#L2031) | Check the recipient identity against the stored identity pin. |
+| [`socket_outgoing_identity_change`](../../src/send.odin#L2050) | Trust a fetched bundle's new key, or under strict mode report the change and refuse the device. |
+| [`socket_outgoing_session_cached`](../../src/send.odin#L2079) | Decode a cached session and check its remote identity. |
+| [`socket_outgoing_keys_query`](../../src/send.odin#L2099) | Query the encryption key bundle for a destination device. |
+| [`socket_group_devices`](../../src/send.odin#L2128) | Collect the group's users and query their eligible devices. |
+| [`socket_group_users_collect`](../../src/send.odin#L2194) | Build the distinct user addresses needed for group device discovery. |
+| [`socket_group_devices_append`](../../src/send.odin#L2246) | Append eligible device JIDs while excluding the sending device. |
+| [`socket_group_devices_batch`](../../src/send.odin#L2287) | Query one batch of users and append the devices in the response. |
+| [`pad_outbound_message`](../../src/send.odin#L2339) | Append a randomly chosen length of repeated padding bytes to a message. |
+| [`generate_outbound_message_id`](../../src/send.odin#L2352) | Generate a WhatsApp outbound message ID using random bytes. |
+| [`socket_same_device`](../../src/send.odin#L2358) | Compare the user, device and addressing domain of two device JIDs. |
+| [`socket_send_primary_device_message`](../../src/send.odin#L2373) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
+| [`message_stanza_extras`](../../src/send.odin#L2555) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
+| [`message_reaction`](../../src/send.odin#L2605) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
+| [`message_media`](../../src/send.odin#L2569) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
+| [`message_native_flow`](../../src/send.odin#L2641) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
+| [`stanza_extras_type`](../../src/send.odin#L2688) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
+| [`stanza_extras_append`](../../src/send.odin#L2706) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
 
 <a id="file-src-signal-odin"></a>
 
@@ -922,41 +951,42 @@ Application loops can call `socket_read` or its alias `socket_receive`. Both ret
 
 | Function | Behavior |
 |---|---|
-| [`socket_message_destroy`](../../src/socket.odin#L139) | Release all allocations owned by a received socket message. |
-| [`socket_connect`](../../src/socket.odin#L207) | Validate settings, open the WebSocket and start the WhatsApp session. |
-| [`socket_client_init`](../../src/socket.odin#L262) | Initialize the Noise client on the socket's existing transport. |
-| [`socket_websocket_dial`](../../src/socket.odin#L285) | Dial the configured WhatsApp WebSocket and retain it on the socket. |
-| [`socket_connect_validate`](../../src/socket.odin#L295) | Validate credentials and stores before opening the connection. |
-| [`socket_connect_settings`](../../src/socket.odin#L331) | Fill in socket defaults and validate the pairing configuration. |
-| [`socket_close`](../../src/socket.odin#L375) | Close the session and release pending messages and transport resources. |
-| [`socket_tick`](../../src/socket.odin#L427) | Advance timers, retry work and maintenance for an open socket. |
-| [`socket_receive_wire`](../../src/socket.odin#L504) | Receive the next network event under a temporary read deadline while synchronous waiters retain queued messages. |
-| [`socket_receive_inner`](../../src/socket.odin#L526) | Route incoming session events through provisioning or online processing. |
-| [`socket_login_provision_start`](../../src/socket.odin#L594) | Start the post-login prekey check and record the socket's own LID. |
-| [`socket_provision`](../../src/socket.odin#L632) | Dispatch the IQ reply for the current provisioning stage. |
-| [`socket_prekey_upload_start`](../../src/socket.odin#L649) | Prepare the next prekey upload, retrying unconfirmed keys, save the store and write the upload IQ. |
-| [`socket_provision_count`](../../src/socket.odin#L677) | Handle the reported prekey count and upload keys or request activation. |
-| [`socket_provision_upload`](../../src/socket.odin#L709) | Record an accepted prekey upload and request activation. |
-| [`socket_handle_activation_response`](../../src/socket.odin#L736) | Handle the activation reply, restore messages and move the socket online. |
-| [`socket_request_activation`](../../src/socket.odin#L792) | Send the active-state IQ and wait for its provisioning reply. |
-| [`socket_provision_write`](../../src/socket.odin#L819) | Send a provisioning request under its write deadline. |
-| [`socket_next_iq_id`](../../src/socket.odin#L831) | Generate the next IQ ID from time and the socket sequence. |
-| [`socket_write`](../../src/socket.odin#L846) | Write encrypted stanza bytes under a bounded write deadline. |
-| [`socket_fail`](../../src/socket.odin#L870) | Close the socket and retain its terminal error. |
-| [`socket_read`](../../src/socket.odin#L941) | Return a queued message first or receive the next socket event. |
-| [`socket_offline_batch_request`](../../src/socket.odin#L986) | Reset the batch count and ask the server for the next offline batch of 100 stanzas. |
-| [`socket_offline_note`](../../src/socket.odin#L1008) | Count a stanza of the offline catch-up and ask for the next batch once a full batch has arrived. |
-| [`socket_control_node`](../../src/socket.odin#L1027) | Handle control stanzas such as offline previews and key notifications. |
-| [`socket_poll`](../../src/socket.odin#L1073) | Check for queued or network activity within a timeout. |
-| [`socket_network_poll`](../../src/socket.odin#L1100) | Poll the transport file descriptor for readable network events. |
-| [`query_observer_set`](../../src/socket.odin#L1139) | Install the process-wide IQ query observer. |
-| [`query_observe`](../../src/socket.odin#L1143) | Report a query observation to the installed observer. |
-| [`socket_query`](../../src/socket.odin#L1153) | Send an IQ and wait for the reply with the matching ID. |
-| [`socket_query_send`](../../src/socket.odin#L1200) | Encode a query node and write it to the socket. |
-| [`socket_query_message_enqueue`](../../src/socket.odin#L1227) | Retain an unrelated incoming message while waiting for a query result. |
-| [`socket_query_response_copy`](../../src/socket.odin#L1241) | Make an owning copy of the response node. |
-| [`socket_query_response_receive`](../../src/socket.odin#L1270) | Read events until the matching IQ arrives or the deadline expires. |
-| [`socket_receive_while_waiting`](../../src/socket.odin#L1303) | Poll for one frame during a synchronous request and queue unrelated live messages. |
+| [`socket_identity_change_jid`](../../src/socket.odin#L154) | Return the device or number JID an identity change names. |
+| [`socket_message_destroy`](../../src/socket.odin#L174) | Release all allocations owned by a received socket message. |
+| [`socket_connect`](../../src/socket.odin#L249) | Validate settings, open the WebSocket and start the WhatsApp session. |
+| [`socket_client_init`](../../src/socket.odin#L304) | Initialize the Noise client on the socket's existing transport. |
+| [`socket_websocket_dial`](../../src/socket.odin#L327) | Dial the configured WhatsApp WebSocket and retain it on the socket. |
+| [`socket_connect_validate`](../../src/socket.odin#L337) | Validate credentials and stores before opening the connection. |
+| [`socket_connect_settings`](../../src/socket.odin#L373) | Fill in socket defaults and validate the pairing configuration. |
+| [`socket_close`](../../src/socket.odin#L417) | Close the session and release pending messages and transport resources. |
+| [`socket_tick`](../../src/socket.odin#L471) | Advance timers, retry work and maintenance for an open socket. |
+| [`socket_receive_wire`](../../src/socket.odin#L548) | Receive the next network event under a temporary read deadline while synchronous waiters retain queued messages. |
+| [`socket_receive_inner`](../../src/socket.odin#L570) | Route incoming session events through provisioning or online processing. |
+| [`socket_login_provision_start`](../../src/socket.odin#L638) | Start the post-login prekey check and record the socket's own LID. |
+| [`socket_provision`](../../src/socket.odin#L676) | Dispatch the IQ reply for the current provisioning stage. |
+| [`socket_prekey_upload_start`](../../src/socket.odin#L693) | Prepare the next prekey upload, retrying unconfirmed keys, save the store and write the upload IQ. |
+| [`socket_provision_count`](../../src/socket.odin#L721) | Handle the reported prekey count and upload keys or request activation. |
+| [`socket_provision_upload`](../../src/socket.odin#L753) | Record an accepted prekey upload and request activation. |
+| [`socket_handle_activation_response`](../../src/socket.odin#L780) | Handle the activation reply, restore messages and move the socket online. |
+| [`socket_request_activation`](../../src/socket.odin#L836) | Send the active-state IQ and wait for its provisioning reply. |
+| [`socket_provision_write`](../../src/socket.odin#L863) | Send a provisioning request under its write deadline. |
+| [`socket_next_iq_id`](../../src/socket.odin#L875) | Generate the next IQ ID from time and the socket sequence. |
+| [`socket_write`](../../src/socket.odin#L890) | Write encrypted stanza bytes under a bounded write deadline. |
+| [`socket_fail`](../../src/socket.odin#L914) | Close the socket and retain its terminal error. |
+| [`socket_read`](../../src/socket.odin#L985) | Return a queued message first or receive the next socket event. |
+| [`socket_offline_batch_request`](../../src/socket.odin#L1037) | Reset the batch count and ask the server for the next offline batch of 100 stanzas. |
+| [`socket_offline_note`](../../src/socket.odin#L1059) | Count a stanza of the offline catch-up and ask for the next batch once a full batch has arrived. |
+| [`socket_control_node`](../../src/socket.odin#L1078) | Handle control stanzas such as offline previews and key notifications. |
+| [`socket_poll`](../../src/socket.odin#L1124) | Check for queued or network activity within a timeout. |
+| [`socket_network_poll`](../../src/socket.odin#L1151) | Poll the transport file descriptor for readable network events. |
+| [`query_observer_set`](../../src/socket.odin#L1190) | Install the process-wide IQ query observer. |
+| [`query_observe`](../../src/socket.odin#L1194) | Report a query observation to the installed observer. |
+| [`socket_query`](../../src/socket.odin#L1204) | Send an IQ and wait for the reply with the matching ID. |
+| [`socket_query_send`](../../src/socket.odin#L1251) | Encode a query node and write it to the socket. |
+| [`socket_query_message_enqueue`](../../src/socket.odin#L1278) | Retain an unrelated incoming message while waiting for a query result. |
+| [`socket_query_response_copy`](../../src/socket.odin#L1292) | Make an owning copy of the response node. |
+| [`socket_query_response_receive`](../../src/socket.odin#L1321) | Read events until the matching IQ arrives or the deadline expires. |
+| [`socket_receive_while_waiting`](../../src/socket.odin#L1354) | Poll for one frame during a synchronous request and queue unrelated live messages. |
 
 <a id="file-src-state-store-odin"></a>
 

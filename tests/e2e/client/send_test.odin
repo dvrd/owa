@@ -1,7 +1,9 @@
 package whatsapp_test
 
 import test_fixtures "../../fixtures/client"
+import "core:bytes"
 import "core:mem"
+import "core:strings"
 import "core:testing"
 import wa "shared:whatsapp"
 
@@ -222,5 +224,66 @@ private_reaction_reaches_every_device_with_the_hide_mark :: proc(t: ^testing.T) 
 	testing.expect_value(t, len(peer.raw), 1)
 	if len(peer.raw) == 1 {
 		reaction_stanza_expect(t, peer.raw[0])
+	}
+}
+
+// Device 222:2 was pinned under a key it no longer has, as after a reinstall.
+// By default the fetched key replaces the pin and both devices get the
+// message. Under strict_identity only that device is skipped.
+@(test)
+private_send_to_a_device_with_a_new_key_trusts_it_or_skips_only_it :: proc(t: ^testing.T) {
+	for strict in ([]bool{false, true}) {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		context.user_ptr = peer
+		peer.socket.config.strict_identity = strict
+		stale: [32]u8
+		stale[0] = 9
+		assert(wa.state_store_set(&peer.store, .Identity, "222:2@s.whatsapp.net", stale[:]).kind == .None)
+
+		id, error := wa.socket_send_private_text(&peer.socket, "222@s.whatsapp.net", "hello again")
+		defer delete(id)
+
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		testing.expect_value(t, peer.private_devices, strict ? 1 : 2)
+
+		current := send_peer_bundle(peer.local[1]).identity_public
+		pin, _ := wa.state_store_get(&peer.store, .Identity, "222:2@s.whatsapp.net")
+		expected := stale if strict else current
+		testing.expect(t, bytes.equal(pin, expected[:]))
+
+		event, read_error := wa.socket_read(&peer.socket)
+		testing.expect_value(t, read_error.kind, wa.Socket_Error_Kind.None)
+		testing.expect_value(t, event.kind, wa.Socket_Event_Kind.Identity_Change)
+		testing.expect_value(t, wa.socket_identity_change_jid(&event.identity), "222:2@s.whatsapp.net")
+		testing.expect(t, event.identity.previous == stale && event.identity.current == current)
+		testing.expect_value(t, event.identity.trusted, !strict)
+	}
+}
+
+@(test)
+group_send_leaves_a_refused_device_out_of_the_sender_key_membership :: proc(t: ^testing.T) {
+	for strict in ([]bool{false, true}) {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		context.user_ptr = peer
+		peer.socket.config.strict_identity = strict
+		stale: [32]u8
+		stale[0] = 9
+		assert(wa.state_store_set(&peer.store, .Identity, "222:2@s.whatsapp.net", stale[:]).kind == .None)
+
+		id, error := wa.socket_send_text(&peer.socket, "123@g.us", "hello group")
+		defer delete(id)
+
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		members, found := wa.state_store_get(&peer.store, .Sender_Key_Membership, "123@g.us|111:1@s.whatsapp.net")
+		testing.expect(t, found)
+		testing.expect(t, strings.contains(string(members), "222:1@s.whatsapp.net"))
+		testing.expect_value(t, strings.contains(string(members), "222:2@s.whatsapp.net"), !strict)
+		testing.expect_value(t, len(peer.socket.identity_changes), 1)
 	}
 }

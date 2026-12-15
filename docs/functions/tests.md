@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-556 entries across 57 source files. Select a function to open its declaration.
+568 entries across 58 source files. Select a function to open its declaration.
 
 | Source file | Functions |
 |---|---:|
@@ -24,7 +24,7 @@
 | [tests/e2e/client/media_test.odin](#file-tests-e2e-client-media-test-odin) | 6 |
 | [tests/e2e/client/receive_test.odin](#file-tests-e2e-client-receive-test-odin) | 27 |
 | [tests/e2e/client/send_peer.odin](#file-tests-e2e-client-send-peer-odin) | 23 |
-| [tests/e2e/client/send_test.odin](#file-tests-e2e-client-send-test-odin) | 2 |
+| [tests/e2e/client/send_test.odin](#file-tests-e2e-client-send-test-odin) | 4 |
 | [tests/e2e/client/socket_test.odin](#file-tests-e2e-client-socket-test-odin) | 9 |
 | [tests/e2e/encrypted_recovery/compatibility.odin](#file-tests-e2e-encrypted-recovery-compatibility-odin) | 2 |
 | [tests/e2e/encrypted_recovery/file_error_darwin.odin](#file-tests-e2e-encrypted-recovery-file-error-darwin-odin) | 1 |
@@ -44,6 +44,7 @@
 | [tests/e2e/version_http/version_test.odin](#file-tests-e2e-version-http-version-test-odin) | 2 |
 | [tests/fixtures/client/helpers.odin](#file-tests-fixtures-client-helpers-odin) | 18 |
 | [tests/fixtures/protocol_watch/helpers.odin](#file-tests-fixtures-protocol-watch-helpers-odin) | 4 |
+| [tests/unit/identity_test.odin](#file-tests-unit-identity-test-odin) | 10 |
 | [tests/unit/media_test.odin](#file-tests-unit-media-test-odin) | 27 |
 | [tests/unit/pairing_test.odin](#file-tests-unit-pairing-test-odin) | 41 |
 | [tests/unit/protobuf_test.odin](#file-tests-unit-protobuf-test-odin) | 9 |
@@ -319,8 +320,10 @@
 
 | Function | Behavior |
 |---|---|
-| [`send_id_successful_pending_replay_preserves_exact_inner_packet`](../../tests/e2e/client/send_test.odin#L9) | Decrypt a replay and compare its inner packet with the saved bytes. |
-| [`send_id_targeted_retry_bypasses_pending_replay_without_changing_intent`](../../tests/e2e/client/send_test.odin#L36) | Force a device-targeted retry and verify that the original intent is preserved. |
+| [`send_id_successful_pending_replay_preserves_exact_inner_packet`](../../tests/e2e/client/send_test.odin#L11) | Decrypt a replay and compare its inner packet with the saved bytes. |
+| [`send_id_targeted_retry_bypasses_pending_replay_without_changing_intent`](../../tests/e2e/client/send_test.odin#L38) | Force a device-targeted retry and verify that the original intent is preserved. |
+| [`private_send_to_a_device_with_a_new_key_trusts_it_or_skips_only_it`](../../tests/e2e/client/send_test.odin#L234) | Send to a contact whose second device has a new key: trusted by default, skipped alone under strict mode. |
+| [`group_send_leaves_a_refused_device_out_of_the_sender_key_membership`](../../tests/e2e/client/send_test.odin#L267) | Check that a device refused under strict mode is left out of the stored sender-key membership. |
 
 <a id="file-tests-e2e-client-socket-test-odin"></a>
 
@@ -616,6 +619,23 @@
 | [`schedule_options_for_test`](../../tests/fixtures/protocol_watch/helpers.odin#L14) | Construct a schedule rooted in the temporary test directory. |
 | [`shell_argv`](../../tests/fixtures/protocol_watch/helpers.odin#L25) | Build a shell invocation for a controlled child process. |
 | [`setup_arena`](../../tests/fixtures/protocol_watch/helpers.odin#L38) | Initialize the arena used by the protocol watcher tests. |
+
+<a id="file-tests-unit-identity-test-odin"></a>
+
+## tests/unit/identity_test.odin
+
+| Function | Behavior |
+|---|---|
+| [`identity_changed_prekey`](../../tests/unit/identity_test.odin#L14) | Build a prekey message from a sender pinned under an older key, with sessions and a sender key under it. |
+| [`identity_changed_prekey_destroy`](../../tests/unit/identity_test.odin#L29) | Release the changed-key fixture and its queued events. |
+| [`identity_change_is_accepted_by_default_and_the_message_decrypts`](../../tests/unit/identity_test.odin#L37) | Decrypt under the new key, replace the pin and old records, and read the change as the next event. |
+| [`strict_identity_refuses_only_that_message_and_keeps_the_pin`](../../tests/unit/identity_test.odin#L72) | Refuse the message without writing, then decrypt the resend after the application trusts the key. |
+| [`strict_identity_message_is_acknowledged_with_a_retry_receipt`](../../tests/unit/identity_test.odin#L113) | Answer a refused message with a retry receipt and an ACK and keep the socket online. |
+| [`identity_notice_clears_the_numbers_pins_and_sessions_unless_strict`](../../tests/unit/identity_test.odin#L143) | Clear only the announced number's records, or nothing under strict mode, and report the notice. |
+| [`identity_notice_reissues_a_current_privacy_token`](../../tests/unit/identity_test.odin#L213) | Send the current token again with its original time, and not one past the cutoff. |
+| [`fetched_bundle_with_a_new_key_is_trusted_by_default_and_refused_when_strict`](../../tests/unit/identity_test.odin#L262) | Replace or keep the pin for a fetched bundle and report the change; a missing pin is no change. |
+| [`identity_address_of_user_matches_the_number_and_its_devices_only`](../../tests/unit/identity_test.odin#L301) | Match a number's devices but not other numbers or domains, and join device lists without refused devices. |
+| [`identity_change_events_are_bounded_for_an_application_that_never_reads`](../../tests/unit/identity_test.odin#L319) | Keep the 256 newest events while counting every change. |
 
 <a id="file-tests-unit-media-test-odin"></a>
 
