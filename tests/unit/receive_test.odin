@@ -2273,6 +2273,8 @@ inbound_unpinned_prekey_stores_identity_only_when_first_contact_is_allowed :: pr
 
 	defer delete(encrypted)
 
+	defer delete(f.socket.identity_changes)
+
 	defer delete(f.socket.config.prekey_path)
 
 	address := "111:1@s.whatsapp.net"
@@ -2420,4 +2422,33 @@ unavailable_placeholder_is_acknowledged_without_a_delivery_receipt :: proc(t: ^t
 
 	class, _ := wa.node_attr(document.root, "class")
 	testing.expect(t, document.root.tag == "ack" && class == "message")
+}
+
+// Our own message from another device, to a contact on the hosted servers:
+// the sender receipt names that contact, as whatsmeow and Baileys do, and
+// not this account.
+@(test)
+sender_receipt_keeps_a_hosted_recipient :: proc(t: ^testing.T) {
+	for recipient in ([]string{"555@hosted", "777@hosted.lid", "555@s.whatsapp.net"}) {
+		f := test_fixtures.negative_ack_fixture()
+		defer test_fixtures.negative_ack_destroy(f)
+
+		own := "111:1@s.whatsapp.net"
+		f.auth.account.jid_size = copy(f.auth.account.jid[:], own)
+		wire: test_fixtures.Send_Id_Wire
+		test_fixtures.send_id_wire_connect(&f.socket, &wire)
+		defer wa.frame_transport_clear(&f.socket.client.frames)
+
+		attrs := []wa.Binary_Node_Attribute{{"id", "own-hosted"}, {"from", "111:2@s.whatsapp.net"}, {"recipient", recipient}}
+		testing.expect_value(t, wa.socket_send_delivery_receipt(&f.socket, {tag = "message", attrs = attrs}).kind, wa.Socket_Error_Kind.None)
+		plain: [2048]u8
+		document, decoded := wa.binary_node_decode(transmute([]u8)test_fixtures.send_id_wire_plain(&wire, plain[:]))
+		testing.expect_value(t, decoded.kind, wa.Binary_Node_Error_Kind.None)
+		defer wa.binary_document_destroy(&document)
+
+		for expected in ([]wa.Binary_Node_Attribute{{"recipient", recipient}, {"to", "111:2@s.whatsapp.net"}, {"type", "sender"}}) {
+			value, found := wa.node_attr(document.root, expected.key)
+			testing.expectf(t, found && value == expected.value, "%s=%s for %s", expected.key, value, recipient)
+		}
+	}
 }

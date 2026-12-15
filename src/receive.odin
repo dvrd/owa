@@ -55,6 +55,10 @@ socket_process_node :: proc(socket: ^Socket, node: Binary_Node) -> (Socket_Event
 			return {}, e
 		}
 
+		if e := socket_identity_notification(socket, node); e.kind != .None {
+			return {}, e
+		}
+
 		// A transport ACK does not answer a call. Preserve its node for waiters.
 		if e := socket_acknowledge(socket, node); e.kind != .None {
 			return {}, e
@@ -143,9 +147,26 @@ socket_message_node_process :: proc(
 	}
 
 	history_receipt := false
+	changes := socket.identity_change_count
 	event, err := socket_process_message(socket, node, &history_receipt)
 
 	if err.kind != .None {
+		if err.kind == .Identity_Changed {
+			// One message never ends the connection. A refused new key asks
+			// the sender to send again, which succeeds once the key is
+			// trusted. A conflicting address mapping cannot be retried.
+			message_id, _ := node_attr(node, "id")
+			log.warn("WhatsApp message refused for a changed identity:", from, message_id)
+
+			if socket.identity_change_count != changes {
+				if e := socket_request_retry(socket, node); e.kind != .None {
+					return {}, e
+				}
+			}
+
+			return {}, socket_acknowledge(socket, node)
+		}
+
 		if err.kind == .Unsupported_Message_Encryption {
 			// Negative transport ACK only: never send delivery receipts, retain a
 			// success marker or automatically retry an unsupported cipher.
@@ -662,6 +683,7 @@ socket_message_payload_decrypt :: proc(
 	staged.auth = socket.auth
 	staged.prekeys = socket.prekeys
 	staged.config = socket.config
+	staged.identity_owner = socket
 	signal_participant, address_error := socket_signal_address(staged, participant)
 	if address_error.kind != .None {
 		return nil, address_error
@@ -994,6 +1016,7 @@ socket_pairwise_decrypt :: proc(
 	if kind == "pkmsg" {
 		count, consumed, consumed_id, var_error = socket_pairwise_prekey_open(
 			socket,
+			jid,
 			address,
 			session,
 			&session_name,
@@ -1140,7 +1163,7 @@ socket_pairwise_one_time_prekey_load :: proc(
 
 socket_pairwise_prekey_open :: proc(
 	socket: ^Socket,
-	address: string,
+	jid, address: string,
 	session: ^Signal_Session,
 	session_name: ^string,
 	wire, dst: []u8,
@@ -1159,10 +1182,28 @@ socket_pairwise_prekey_open :: proc(
 	}
 
 	if pinned && crypto.compare_constant_time(trusted[:], peek.identity_public[:]) != 1 {
-		return 0, false, 0, {kind = .Identity_Changed}
+		if socket_identity_strict(socket) {
+			socket_identity_change_note(socket, jid, trusted^, peek.identity_public, false, false)
+
+			return 0, false, 0, {kind = .Identity_Changed}
+		}
+
+		// The contact registered again. Its old ratchets name the old key.
+		if e := socket_identity_replace_stage(socket.store, address, peek.identity_public);
+		   e.kind != .None {
+			return 0, false, 0, e
+		}
+
+		signal_session_clear(session)
+		socket_identity_change_stage(socket, jid, address, trusted^, peek.identity_public)
+		trusted^ = peek.identity_public
 	}
 
 	if !pinned && socket.config.require_pinned_identity {
+		// The application pins keys itself: report the unpinned key so it can
+		// trust it, and let the retry receipt bring the message back.
+		socket_identity_change_note(socket, jid, {}, peek.identity_public, false, false)
+
 		return 0, false, 0, {kind = .Identity_Changed}
 	}
 
@@ -1212,6 +1253,12 @@ socket_pairwise_whisper_open :: proc(
 	Socket_Error,
 ) {
 	if !pinned {
+		// No pin and no session, as after an identity notice: a retry
+		// receipt asks the sender for a prekey message.
+		if !session.initialized {
+			return 0, {kind = .Signal_Failed, signal = {kind = .Invalid_State}}
+		}
+
 		return 0, {kind = .Identity_Changed}
 	}
 
@@ -1435,6 +1482,7 @@ socket_store_commit :: proc(socket: ^Socket, next: ^State_Store) -> Socket_Error
 	old := socket.store^
 	socket.store^ = next^
 	next^ = old
+	socket_identity_changes_settle(socket)
 
 	return socket_cleanup_consumed_prekeys(socket)
 }
@@ -2607,8 +2655,11 @@ socket_send_delivery_receipt :: proc(socket: ^Socket, node: Binary_Node) -> Sock
 	if kind == "sender" && device_user_jid_valid(from, true) {
 		remote := from
 
+		// A contact on the hosted servers keeps its hosted JID, as whatsmeow
+		// copies recipient and Baileys accepts hosted users.
+		canonical: [MAX_BARE_JID_SIZE + 16]u8
 		if recipient, have := node_attr(node, "recipient");
-		   have && device_user_jid_valid(recipient, true) {
+		   have && device_user_jid_valid(jid_hosted_canonical(canonical[:], recipient), true) {
 			remote = recipient
 		}
 
@@ -3153,30 +3204,8 @@ socket_trust_identity :: proc(
 		return e
 	}
 
-	if e := state_store_set(&candidate, .Identity, address, key[:]); e.kind != .None {
-		return {kind = .State_Failed, state = e}
-	}
-
-	archive_prefix := fmt.aprintf("%s#", address)
-	defer delete(archive_prefix)
-
-	for record in socket.store.records {
-		remove :=
-			record.kind == .Session &&
-			(record.name == address || strings.has_prefix(record.name, archive_prefix))
-
-		if record.kind == .Sender_Key || record.kind == .Sender_Key_Membership {
-			if at := strings.index_byte(record.name, '|');
-			   at >= 0 && record.name[at + 1:] == address {
-				remove = true
-			}
-		}
-
-		if remove {
-			if e := state_store_delete(&candidate, record.kind, record.name); e.kind != .None {
-				return {kind = .State_Failed, state = e}
-			}
-		}
+	if e := socket_identity_replace_stage(&candidate, address, key); e.kind != .None {
+		return e
 	}
 
 	return socket_store_commit(socket, &candidate)

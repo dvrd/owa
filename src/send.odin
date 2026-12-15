@@ -873,6 +873,12 @@ socket_send_private_devices :: proc(
 	}
 	defer socket_group_participants_destroy(&peer_part)
 
+	// Strict mode can refuse some of the contact's devices. With none left,
+	// the message would reach only this account's own devices.
+	if len(peer_devices) > 0 && peer_part.count == 0 {
+		return "", {kind = .Identity_Changed}
+	}
+
 	own_part, own_error := socket_group_participants_prepare(
 		socket,
 		staged,
@@ -887,7 +893,10 @@ socket_send_private_devices :: proc(
 	defer socket_group_participants_destroy(&own_part)
 
 	participant_nodes, nodes_allocation := slice.concatenate(
-		[][]Binary_Node{peer_part.participant_nodes, own_part.participant_nodes},
+		[][]Binary_Node {
+			peer_part.participant_nodes[:peer_part.count],
+			own_part.participant_nodes[:own_part.count],
+		},
 	)
 	if nodes_allocation != nil {
 		return "", {kind = .Allocation_Failed, allocation = nodes_allocation}
@@ -1191,6 +1200,11 @@ Socket_Group_Participants :: struct {
 	ciphertexts:          [][]u8,
 	enc_attrs:            [][3]Binary_Node_Attribute,
 	include_identity:     bool,
+	// Entries filled, in device order. Devices refused for a changed
+	// identity under strict_identity are left out and listed in skipped,
+	// which borrows the caller's device strings.
+	count:                int,
+	skipped:              [dynamic]string,
 }
 
 socket_group_participants_destroy :: proc(participants: ^Socket_Group_Participants) {
@@ -1203,6 +1217,7 @@ socket_group_participants_destroy :: proc(participants: ^Socket_Group_Participan
 	delete(participants.participant_children)
 	delete(participants.participant_attrs)
 	delete(participants.enc_attrs)
+	delete(participants.skipped)
 	participants^ = {}
 }
 
@@ -1264,9 +1279,12 @@ socket_group_participants_prepare :: proc(
 		socket_group_participants_destroy(&result)
 	}
 
-	for jid, i in devices {
+	i := 0
+
+	for jid in devices {
 		// Room for the padded payload plus the Signal envelope.
 		result.ciphertexts[i] = make([]u8, len(padded_distribution) + 2048)
+		changes := socket.identity_change_count
 		kind, size, encryption_error := socket_group_distribution_encrypt(
 			socket,
 			staged,
@@ -1274,6 +1292,18 @@ socket_group_participants_prepare :: proc(
 			result.ciphertexts[i],
 			padded_distribution,
 		)
+		if encryption_error.kind == .Identity_Changed && socket.identity_change_count != changes {
+			// Strict mode refused a new key for this device only.
+			delete(result.ciphertexts[i])
+			result.ciphertexts[i] = nil
+
+			if _, e := append(&result.skipped, jid); e != nil {
+				return {}, {kind = .Allocation_Failed, allocation = e}
+			}
+
+			continue
+		}
+
 		if encryption_error.kind != .None {
 			return {}, encryption_error
 		}
@@ -1308,8 +1338,11 @@ socket_group_participants_prepare :: proc(
 			attrs   = result.participant_attrs[i][:],
 			content = result.participant_children[i][:],
 		}
+
+		i += 1
 	}
 
+	result.count = i
 	success = true
 	return result, {}
 }
@@ -1463,7 +1496,7 @@ socket_group_stanza_encode :: proc(
 		id,
 		ciphertext,
 		identity[:identity_size],
-		participants.participant_nodes,
+		participants.participant_nodes[:participants.count],
 		participants.include_identity,
 		extras,
 	)
@@ -1796,32 +1829,78 @@ socket_group_send_prepared :: proc(
 	staged.store = &candidate
 	staged.config.peer_record_retention = socket.config.peer_record_retention
 
-	if sender_error := socket_group_sender_prepare(staged, record, key_name, members, only_device);
-	   sender_error.kind != .None {
-		return "", sender_error
-	}
+	delivered := members
+	filtered: string
+	defer delete(filtered)
 
-	padded_distribution, distribution_error := socket_group_distribution_pad(group, record)
-	if distribution_error.kind != .None {
-		return "", distribution_error
-	}
-	defer {
+	kept: [dynamic]string
+	defer delete(kept)
+
+	recipients := devices
+	participants: Socket_Group_Participants
+	defer socket_group_participants_destroy(&participants)
+
+	// A device refused under strict_identity must not read this message. When
+	// one is refused, the sender key is chosen again for the devices that
+	// remain: their membership differs from the stored one, so the key
+	// rotates unless the refused device was already left out of it. Their
+	// distributions are encrypted again under that key.
+	for pass in 0 ..< 2 {
+		signal_group_record_clear(record)
+
+		if sender_error := socket_group_sender_prepare(staged, record, key_name, delivered, only_device);
+		   sender_error.kind != .None {
+			return "", sender_error
+		}
+
+		padded_distribution, distribution_error := socket_group_distribution_pad(group, record)
+		if distribution_error.kind != .None {
+			return "", distribution_error
+		}
+
+		socket_group_participants_destroy(&participants)
+		participant_error: Socket_Error
+		participants, participant_error = socket_group_participants_prepare(
+			socket,
+			staged,
+			recipients,
+			padded_distribution,
+			media_type,
+			message_stanza_extras(protobuf).reaction,
+		)
 		crypto.zero_explicit(raw_data(padded_distribution), len(padded_distribution))
 		delete(padded_distribution)
-	}
 
-	participants, participant_error := socket_group_participants_prepare(
-		socket,
-		staged,
-		devices,
-		padded_distribution,
-		media_type,
-		message_stanza_extras(protobuf).reaction,
-	)
-	if participant_error.kind != .None {
-		return "", participant_error
+		if participant_error.kind != .None {
+			return "", participant_error
+		}
+
+		if len(participants.skipped) == 0 {
+			break
+		}
+
+		if pass > 0 || only_device != "" || participants.count == 0 {
+			return "", {kind = .Identity_Changed}
+		}
+
+		filtered_error: Socket_Error
+		filtered, filtered_error = socket_group_members_without(devices, participants.skipped[:])
+		if filtered_error.kind != .None {
+			return "", filtered_error
+		}
+
+		delivered = filtered
+
+		for device in devices {
+			if !slice.contains(participants.skipped[:], device) {
+				if _, e := append(&kept, device); e != nil {
+					return "", {kind = .Allocation_Failed, allocation = e}
+				}
+			}
+		}
+
+		recipients = kept[:]
 	}
-	defer socket_group_participants_destroy(&participants)
 
 	return socket_group_payload_send(
 		socket,
@@ -1832,11 +1911,31 @@ socket_group_send_prepared :: proc(
 		message_id,
 		only_device,
 		key_name,
-		members,
+		delivered,
 		protobuf,
 		record,
 		&participants,
 	)
+}
+
+socket_group_members_without :: proc(devices, skipped: []string) -> (string, Socket_Error) {
+	kept := make([dynamic]string, 0, len(devices))
+	defer delete(kept)
+
+	for device in devices {
+		if !slice.contains(skipped, device) {
+			if _, e := append(&kept, device); e != nil {
+				return "", {kind = .Allocation_Failed, allocation = e}
+			}
+		}
+	}
+
+	joined, e := strings.join(kept[:], "\n")
+	if e != nil {
+		return "", {kind = .Allocation_Failed, allocation = e}
+	}
+
+	return joined, {}
 }
 
 socket_stage_session :: proc(
@@ -1930,7 +2029,10 @@ socket_outgoing_session :: proc(
 		&bundle,
 		socket.config.require_pinned_identity,
 	); identity_error.kind != .None {
-		return identity_error
+		if trust_error := socket_outgoing_identity_change(socket, store, jid, address, &bundle);
+		   trust_error.kind != .None {
+			return trust_error
+		}
 	}
 
 	if err := signal_session_init_initiator(
@@ -1964,6 +2066,43 @@ socket_outgoing_identity_validate :: proc(
 	} else if require_pinned_identity {
 		return {kind = .Identity_Changed}
 	}
+
+	return {}
+}
+
+// A fetched bundle carries a key other than the pinned one. Accept it, or
+// under strict_identity refuse this device with Identity_Changed.
+socket_outgoing_identity_change :: proc(
+	socket: ^Socket,
+	store: ^State_Store,
+	jid, address: string,
+	bundle: ^Signal_Prekey_Bundle,
+) -> Socket_Error {
+	pin, pinned := state_store_get(store, .Identity, address)
+	if !pinned || len(pin) != 32 {
+		// Under require_pinned_identity the application pins keys itself.
+		// Report the unpinned key so a fanout skips only this device.
+		if !pinned && socket.config.require_pinned_identity {
+			socket_identity_change_note(socket, jid, {}, bundle.identity_public, false, false)
+		}
+
+		return {kind = .Identity_Changed}
+	}
+
+	previous: [32]u8
+	copy(previous[:], pin)
+
+	if socket_identity_strict(socket) {
+		socket_identity_change_note(socket, jid, previous, bundle.identity_public, false, false)
+
+		return {kind = .Identity_Changed}
+	}
+
+	if e := socket_identity_replace_stage(store, address, bundle.identity_public); e.kind != .None {
+		return e
+	}
+
+	socket_identity_change_stage(socket, jid, address, previous, bundle.identity_public)
 
 	return {}
 }

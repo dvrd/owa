@@ -226,11 +226,34 @@ socket_privacy_token_issue :: proc(socket: ^Socket, chat: string, now: i64) -> S
 		return {}
 	}
 
+	if e := socket_privacy_token_write(socket, chat, now); e.kind != .None {
+		return e
+	}
+
+	candidate: State_Store
+	defer state_store_clear(&candidate)
+
+	if e := socket_store_clone(&candidate, socket.store); e.kind != .None {
+		return e
+	}
+
+	record.sender_timestamp = now
+	storage: [16 + MAX_PRIVACY_TOKEN_SIZE]u8
+	data, _ := privacy_token_encode(storage[:], record)
+	if e := state_store_set(&candidate, .Privacy_Token, name, data); e.kind != .None {
+		return {kind = .State_Failed, state = e}
+	}
+
+	return socket_store_commit(socket, &candidate)
+}
+
+// Send this account's token to the contact, issued at timestamp.
+socket_privacy_token_write :: proc(socket: ^Socket, chat: string, timestamp: i64) -> Socket_Error {
 	target_storage: [MAX_BARE_JID_SIZE]u8
 	target, _ := jid_bare(target_storage[:], chat)
 	target = jid_legacy_domain_normalize(target_storage[:], target)
 	stamp_storage: [24]u8
-	stamp := fmt.bprintf(stamp_storage[:], "%d", now)
+	stamp := fmt.bprintf(stamp_storage[:], "%d", timestamp)
 	id_storage: [64]u8
 	id := socket_next_iq_id(socket, id_storage[:])
 	token_attrs := [3]Binary_Node_Attribute{{"jid", target}, {"t", stamp}, {"type", "trusted_contact"}}
@@ -253,21 +276,30 @@ socket_privacy_token_issue :: proc(socket: ^Socket, chat: string, now: i64) -> S
 		return e
 	}
 
-	candidate: State_Store
-	defer state_store_clear(&candidate)
+	return {}
+}
 
-	if e := socket_store_clone(&candidate, socket.store); e.kind != .None {
-		return e
+// After the contact registers again, give it the token already issued in the
+// current window, as whatsmeow does. A token never issued, or one past the
+// cutoff, waits for the next send.
+socket_privacy_token_reissue :: proc(socket: ^Socket, chat: string, now: i64) -> Socket_Error {
+	buffer: [MAX_BARE_JID_SIZE]u8
+	name, ok := privacy_token_storage_jid(socket.store, buffer[:], chat)
+	if !ok || !privacy_token_chat_eligible(name) {
+		return {}
 	}
 
-	record.sender_timestamp = now
-	storage: [16 + MAX_PRIVACY_TOKEN_SIZE]u8
-	data, _ := privacy_token_encode(storage[:], record)
-	if e := state_store_set(&candidate, .Privacy_Token, name, data); e.kind != .None {
-		return {kind = .State_Failed, state = e}
+	data, found := state_store_get(socket.store, .Privacy_Token, name)
+	if !found {
+		return {}
 	}
 
-	return socket_store_commit(socket, &candidate)
+	record, valid := privacy_token_decode(data)
+	if !valid || record.sender_timestamp <= 0 || record.sender_timestamp < privacy_token_cutoff(now) {
+		return {}
+	}
+
+	return socket_privacy_token_write(socket, chat, record.sender_timestamp)
 }
 
 // Sends call this after a successful write. A failure is logged, not

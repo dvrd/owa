@@ -104,7 +104,14 @@ Socket_Config :: struct {
 	// Zero is the historical trust-on-first-use behavior.
 	// When false, the first unseen peer identity is stored and trusted.
 	// When true, a missing pin returns Identity_Changed and writes nothing.
+	// It also implies strict_identity.
 	require_pinned_identity:            bool,
+	// Zero accepts a contact's new identity key as WhatsApp does: the device's
+	// old sessions are replaced, the new key is pinned, and an Identity_Change
+	// event reports it. When true, the old pin stays: that message is
+	// acknowledged and refused with a retry receipt, a send skips that device,
+	// and the event lets the application call socket_trust_identity.
+	strict_identity:                    bool,
 }
 
 Socket_Event_Kind :: enum {
@@ -115,13 +122,41 @@ Socket_Event_Kind :: enum {
 	Restart_Required,
 	Node,
 	Message,
+	Identity_Change,
 }
 
 Socket_Event :: struct {
-	kind:    Socket_Event_Kind,
-	qr:      string,
-	node:    Binary_Node,
-	message: ^Socket_Message,
+	kind:     Socket_Event_Kind,
+	qr:       string,
+	node:     Binary_Node,
+	message:  ^Socket_Message,
+	identity: Socket_Identity_Change,
+}
+
+// A contact's identity key differs from the one this device pinned, or the
+// server announced that the contact registered again. Read the JID with
+// socket_identity_change_jid. The event is not durable, and it can repeat
+// when the message or send that found the key fails afterwards.
+Socket_Identity_Change :: struct {
+	jid_storage: [128]u8,
+	jid_size:    int,
+	// Zero when announced: the notice names the number, not a key.
+	previous:    [32]u8,
+	current:     [32]u8,
+	// The server's <notification type="encrypt"> with <identity>. Otherwise a
+	// received prekey message or a fetched key bundle carried the new key.
+	announced:   bool,
+	// The change was applied: the new key is pinned, or after a notice the
+	// number's pins and sessions were cleared. False under strict_identity.
+	trusted:     bool,
+}
+
+socket_identity_change_jid :: proc(change: ^Socket_Identity_Change) -> string {
+	if change == nil {
+		return ""
+	}
+
+	return cast(string)change.jid_storage[:clamp(change.jid_size, 0, len(change.jid_storage))]
 }
 
 // The application owns returned messages, including their metadata strings and
@@ -202,6 +237,15 @@ Socket :: struct {
 	offline_catchup:             bool,
 	offline_received:            int, // offline stanzas since the last request
 	offline_last:                time.Time,
+	// Identity changes not yet returned by socket_read, oldest first.
+	identity_changes:            [dynamic]Socket_Identity_Change,
+	// Counts every noted change, so a caller can tell whether its own work
+	// noted one.
+	identity_change_count:       u64,
+	// Accepted keys whose transaction has not committed yet.
+	identity_pending:            [dynamic]Identity_Pending,
+	// A staged copy notes changes on the live socket it was made from.
+	identity_owner:              ^Socket,
 }
 
 socket_connect :: proc(
@@ -401,6 +445,10 @@ socket_close :: proc(socket: ^Socket) {
 	}
 
 	delete(socket.queue)
+	delete(socket.identity_changes)
+	socket.identity_changes = nil
+	delete(socket.identity_pending)
+	socket.identity_pending = nil
 	for &doc in socket.deferred_retries {
 		binary_document_destroy(&doc)
 	}
@@ -939,6 +987,13 @@ socket_read_hold_unnoted :: proc(
 // Queued events retain their owned storage while synchronous IQ queries run.
 // An empty queue refills at most 1024 durable inbox rows before reading the wire.
 socket_read :: proc(socket: ^Socket) -> (Socket_Event, Socket_Error) {
+	if socket != nil && len(socket.identity_changes) > 0 {
+		change := socket.identity_changes[0]
+		ordered_remove(&socket.identity_changes, 0)
+
+		return {kind = .Identity_Change, identity = change}, {}
+	}
+
 	if socket != nil && socket_queue_unread(socket) == 0 &&
 	   socket.phase != .Closed && socket.phase != .Failed {
 		socket_queue_compact(socket)
@@ -1090,7 +1145,7 @@ socket_poll :: proc(
 		return false, {kind = .Invalid_Config}
 	}
 
-	if socket_queue_unread(socket) > 0 {
+	if socket_queue_unread(socket) > 0 || len(socket.identity_changes) > 0 {
 		return true, {}
 	}
 
