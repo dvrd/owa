@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-568 entries across 58 source files. Select a function to open its declaration.
+569 entries across 58 source files. Select a function to open its declaration.
 
 | Source file | Functions |
 |---|---:|
@@ -48,7 +48,7 @@
 | [tests/unit/media_test.odin](#file-tests-unit-media-test-odin) | 27 |
 | [tests/unit/pairing_test.odin](#file-tests-unit-pairing-test-odin) | 41 |
 | [tests/unit/protobuf_test.odin](#file-tests-unit-protobuf-test-odin) | 9 |
-| [tests/unit/receive_test.odin](#file-tests-unit-receive-test-odin) | 47 |
+| [tests/unit/receive_test.odin](#file-tests-unit-receive-test-odin) | 48 |
 | [tests/unit/send_test.odin](#file-tests-unit-send-test-odin) | 7 |
 | [tests/unit/signal_test.odin](#file-tests-unit-signal-test-odin) | 1 |
 | [tests/unit/socket_test.odin](#file-tests-unit-socket-test-odin) | 3 |
@@ -799,6 +799,7 @@
 | [`unsupported_encryption_failed_nack_does_not_commit_or_enqueue_retry`](../../tests/unit/receive_test.odin#L1315) | Fail the negative ACK and check for durable changes or queued retries. |
 | [`unsupported_encryption_keeps_supported_distribution_order_and_controls_admissible`](../../tests/unit/receive_test.odin#L1345) | Accept supported sender-key distribution ordering and admissible controls. |
 | [`history_redelivery_restores_receipt_after_reopening_store`](../../tests/unit/receive_test.odin#L1363) | Reopen the state after a history message commits and verify that its duplicate requests the history receipt. |
+| [`sender_receipt_keeps_a_hosted_recipient`](../../tests/unit/receive_test.odin#L2429) | Name a hosted contact, not this account, in the sender receipt for our own message. |
 
 <a id="file-tests-unit-send-test-odin"></a>
 | [`unsupported_sender_message_is_acknowledged_without_receipt`](../../tests/unit/receive_test.odin#L2326) | Acknowledge messages from unsupported servers once without receipt or chat state, and keep failing malformed and hosted senders. |

@@ -780,25 +780,25 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_request_retry`](../../src/receive.odin#L2533) | Validate an incoming message's retry eligibility, persist the attempt and send the receipt. |
 | [`socket_archive_session`](../../src/receive.odin#L2587) | Archive a pairwise session under its identity and prune displaced archives. |
 | [`socket_send_delivery_receipt`](../../src/receive.odin#L2628) | Build and send a delivery receipt for the incoming stanza. |
-| [`encode_current_unix_timestamp`](../../src/receive.odin#L2694) | Encode the current time as a processed-message timestamp. |
-| [`processed_history_receipt`](../../src/receive.odin#L2702) | Check whether a durable processed marker requests a history-sync receipt on redelivery. |
-| [`socket_processed_set`](../../src/receive.odin#L2706) | Store a timestamped marker for a processed message. |
-| [`unwrap_protocol_message`](../../src/receive.odin#L2724) | Find the protocol payload in a decrypted message through supported wrappers. |
-| [`message_contains_history_sync_notification`](../../src/receive.odin#L2792) | Detect a history sync notification inside supported message wrappers. |
-| [`socket_protocol_has_history`](../../src/receive.odin#L2796) | Check a protocol message for a history sync field. |
-| [`socket_send_history_receipt`](../../src/receive.odin#L2801) | Send the history-sync receipt to the appropriate account address. |
-| [`socket_defer_retry`](../../src/receive.odin#L2849) | Queue an owned copy of an incoming retry request for deferred processing. |
-| [`socket_acknowledge`](../../src/receive.odin#L2893) | Send the stanza acknowledgement with the original routing attributes. |
-| [`socket_retry_outgoing`](../../src/receive.odin#L2959) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
-| [`socket_retry_session_archive`](../../src/receive.odin#L3085) | Resolve and archive the current session before retrying delivery. |
-| [`socket_replay_outbox`](../../src/receive.odin#L3146) | Resend the wire bytes for durable pending outbound messages. |
-| [`socket_trust_identity`](../../src/receive.odin#L3171) | Commit an explicitly trusted identity for the device. |
-| [`socket_prune_pending_ids`](../../src/receive.odin#L3208) | Collect pending message IDs that must survive pruning. |
-| [`socket_retry_record_id`](../../src/receive.odin#L3251) | Extract a message ID from a retry record name. |
-| [`socket_prune_retry_record`](../../src/receive.odin#L3271) | Check retry metadata for expiry and migrate its timestamp when needed. |
-| [`socket_prune_record`](../../src/receive.odin#L3309) | Determine whether a stored record is eligible for expiry. |
-| [`socket_prune_state`](../../src/receive.odin#L3519) | Prune eligible expired records in a single store transaction. |
-| [`socket_message_alias_stage`](../../src/receive.odin#L3647) | Stage phone/LID aliases learned from an incoming message. |
+| [`encode_current_unix_timestamp`](../../src/receive.odin#L2697) | Encode the current time as a processed-message timestamp. |
+| [`processed_history_receipt`](../../src/receive.odin#L2705) | Check whether a durable processed marker requests a history-sync receipt on redelivery. |
+| [`socket_processed_set`](../../src/receive.odin#L2709) | Store a timestamped marker for a processed message. |
+| [`unwrap_protocol_message`](../../src/receive.odin#L2727) | Find the protocol payload in a decrypted message through supported wrappers. |
+| [`message_contains_history_sync_notification`](../../src/receive.odin#L2795) | Detect a history sync notification inside supported message wrappers. |
+| [`socket_protocol_has_history`](../../src/receive.odin#L2799) | Check a protocol message for a history sync field. |
+| [`socket_send_history_receipt`](../../src/receive.odin#L2804) | Send the history-sync receipt to the appropriate account address. |
+| [`socket_defer_retry`](../../src/receive.odin#L2852) | Queue an owned copy of an incoming retry request for deferred processing. |
+| [`socket_acknowledge`](../../src/receive.odin#L2896) | Send the stanza acknowledgement with the original routing attributes. |
+| [`socket_retry_outgoing`](../../src/receive.odin#L2962) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
+| [`socket_retry_session_archive`](../../src/receive.odin#L3088) | Resolve and archive the current session before retrying delivery. |
+| [`socket_replay_outbox`](../../src/receive.odin#L3149) | Resend the wire bytes for durable pending outbound messages. |
+| [`socket_trust_identity`](../../src/receive.odin#L3174) | Commit an explicitly trusted identity for the device. |
+| [`socket_prune_pending_ids`](../../src/receive.odin#L3211) | Collect pending message IDs that must survive pruning. |
+| [`socket_retry_record_id`](../../src/receive.odin#L3254) | Extract a message ID from a retry record name. |
+| [`socket_prune_retry_record`](../../src/receive.odin#L3274) | Check retry metadata for expiry and migrate its timestamp when needed. |
+| [`socket_prune_record`](../../src/receive.odin#L3312) | Determine whether a stored record is eligible for expiry. |
+| [`socket_prune_state`](../../src/receive.odin#L3522) | Prune eligible expired records in a single store transaction. |
+| [`socket_message_alias_stage`](../../src/receive.odin#L3650) | Stage phone/LID aliases learned from an incoming message. |
 
 <a id="file-src-send-odin"></a>
 

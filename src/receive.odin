@@ -2650,8 +2650,11 @@ socket_send_delivery_receipt :: proc(socket: ^Socket, node: Binary_Node) -> Sock
 	if kind == "sender" && device_user_jid_valid(from, true) {
 		remote := from
 
+		// A contact on the hosted servers keeps its hosted JID, as whatsmeow
+		// copies recipient and Baileys accepts hosted users.
+		canonical: [MAX_BARE_JID_SIZE + 16]u8
 		if recipient, have := node_attr(node, "recipient");
-		   have && device_user_jid_valid(recipient, true) {
+		   have && device_user_jid_valid(jid_hosted_canonical(canonical[:], recipient), true) {
 			remote = recipient
 		}
 
