@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-717 entries across 24 source files. Select a function to open its declaration.
+720 entries across 24 source files. Select a function to open its declaration.
 
 Owa runs a WebSocket handle on a Surf client behind its synchronous socket API. Surf resolves the hostname, verifies TLS, upgrades the connection and reassembles WebSocket messages. Owa owns the WhatsApp frame envelope, Noise handshake, certificate pin and transport encryption. One pending read can survive a poll timeout or an HTTP worker wakeup. History queries retain their original deadline across unrelated messages. If that deadline expires between pieces of a WhatsApp envelope, owa returns `Query_Timeout` and resumes the envelope on the next read. A peer disconnect during the same envelope still fails the session. The socket uses WhatsApp’s encrypted keepalive IQs.
 
@@ -69,7 +69,7 @@ A contact's identity key changes when they reinstall WhatsApp or move to a new p
 
 Each change is reported by an `Identity_Change` event from `socket_read`, after any message that was already decrypted. An accepted key becomes an event only once the transaction that pins it commits, and `socket_poll` reports a waiting event as ready. `Socket_Event.identity` holds the device JID (read it with `socket_identity_change_jid`), the old and new keys, whether the server announced the change, and whether owa applied it. A notice names a number, not a key, so both keys are zero for it. Events are kept in memory only, and the 256 newest wait for the application. A refused key is reported at once, and the event can repeat when the sender resends.
 
-Set `Socket_Config.strict_identity` to keep the old pin until the application calls `socket_trust_identity`. `require_pinned_identity` implies it. In strict mode a message under a new key is acknowledged and refused with a retry receipt, so the sender's resend decrypts once the key is trusted. A send skips only the refused device. A private send fails with `Identity_Changed` only when none of the contact's devices remain. A group send chooses its sender key again for the remaining devices, so the key rotates and the refused device cannot read the message with its old chain. The stored membership leaves that device out, so the key rotates again once it is trusted. A notice changes nothing in strict mode apart from the event.
+Set `Socket_Config.strict_identity` to keep the old pin until the application calls `socket_trust_identity`. `require_pinned_identity` implies it. In strict mode a message under a new key is acknowledged and refused with a retry receipt, so the sender's resend decrypts once the key is trusted. A send skips only the refused device. A private send fails with `Identity_Changed` only when none of the contact's devices remain. A group send leaves the refused device out of its sender-key membership, so the key rotates and that device cannot read the message with its old chain. The stored membership leaves that device out, so the key rotates again once it is trusted. A notice changes nothing in strict mode apart from the event.
 
 Under `require_pinned_identity`, a device with no pin is refused the same way. Its event has a zero previous key.
 
@@ -97,7 +97,7 @@ In either mode a message refused with `Identity_Changed` is acknowledged and doe
 | [src/poll.odin](#file-src-poll-odin) | 19 |
 | [src/protobuf.odin](#file-src-protobuf-odin) | 47 |
 | [src/receive.odin](#file-src-receive-odin) | 65 |
-| [src/send.odin](#file-src-send-odin) | 53 |
+| [src/send.odin](#file-src-send-odin) | 56 |
 | [src/signal.odin](#file-src-signal-odin) | 75 |
 | [src/socket.odin](#file-src-socket-odin) | 33 |
 | [src/state_store.odin](#file-src-state-store-odin) | 21 |
@@ -826,47 +826,50 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_private_send_validate`](../../src/send.odin#L402) | Check a private send's JID, payload, message ID and socket state. |
 | [`jid_has_device`](../../src/send.odin#L433) | Report whether a user JID names a device. |
 | [`socket_send_private_device`](../../src/send.odin#L441) | Encrypt and send a message to one device, keeping its content for resends unless a resend is sending it. A retry resend carries its attempt count, `device_fanout="false"` and the receipt’s recipient. |
-| [`device_sent_message_encode`](../../src/send.odin#L681) | Wrap a payload as the DeviceSentMessage this account's other devices receive, with its messageContextInfo beside it. |
-| [`socket_send_private_devices`](../../src/send.odin#L732) | Look up the person's devices and this account's other devices, encrypt the message for each, and commit the sessions, stanza and content before writing. |
-| [`socket_send_group`](../../src/send.odin#L990) | Resolve group recipients and send or replay an encrypted outbound message. |
-| [`socket_group_device_select`](../../src/send.odin#L1069) | Resolve device addresses and select recipients for the group send. |
-| [`socket_group_sender_prepare`](../../src/send.odin#L1124) | Load or create the sending chain for this group and recipient set. |
-| [`socket_group_distribution_pad`](../../src/send.odin#L1159) | Encode and pad a sender-key distribution message. |
-| [`socket_group_participants_destroy`](../../src/send.odin#L1210) | Free the transient per-device participant data. |
-| [`socket_group_distribution_encrypt`](../../src/send.odin#L1224) | Encrypt a sender-key distribution for one device and stage its session. |
-| [`socket_group_participants_prepare`](../../src/send.odin#L1261) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
-| [`socket_group_sender_stage`](../../src/send.odin#L1350) | Stage the updated sender-key record in the candidate store. |
-| [`socket_group_stanza_wire`](../../src/send.odin#L1386) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
-| [`socket_group_stanza_encode`](../../src/send.odin#L1461) | Prepare any required device identity and encode the group stanza. |
-| [`socket_group_content_stage`](../../src/send.odin#L1505) | Stage the original message content and destination for future retry. |
-| [`socket_group_existing_send`](../../src/send.odin#L1542) | Recognize an existing message ID and replay a pending send when appropriate. |
-| [`socket_group_existing_intent`](../../src/send.odin#L1574) | Check that stored content and destination match the requested message ID. |
-| [`socket_group_pending_replay`](../../src/send.odin#L1625) | Write the saved wire bytes for a pending outbound message. |
-| [`socket_group_outbound_commit`](../../src/send.odin#L1677) | Durably commit the outbound intent, wire bytes and encryption state. |
-| [`socket_group_dispatch`](../../src/send.odin#L1694) | Choose a message ID, encode and commit the stanza, then send it. |
-| [`socket_group_payload_send`](../../src/send.odin#L1753) | Pad and encrypt the group payload and stage the updated sender chain. |
-| [`socket_group_send_prepared`](../../src/send.odin#L1796) | Prepare sender keys and participant distributions before dispatch. |
-| [`socket_group_members_without`](../../src/send.odin#L1921) | Join a group's device list without the devices strict mode refused. |
-| [`socket_stage_session`](../../src/send.odin#L1941) | Serialize and stage a pairwise Signal session in the candidate store. |
-| [`socket_outgoing_session`](../../src/send.odin#L1981) | Load an outbound session or establish one from the recipient's prekey bundle. |
-| [`socket_outgoing_identity_validate`](../../src/send.odin#L2056) | Check the recipient identity against the stored identity pin. |
-| [`socket_outgoing_identity_change`](../../src/send.odin#L2075) | Trust a fetched bundle's new key, or under strict mode report the change and refuse the device. |
-| [`socket_outgoing_session_cached`](../../src/send.odin#L2110) | Decode a cached session and check its remote identity. |
-| [`socket_outgoing_keys_query`](../../src/send.odin#L2130) | Query the encryption key bundle for a destination device. |
-| [`socket_group_devices`](../../src/send.odin#L2159) | Collect the group's users and query their eligible devices. |
-| [`socket_group_users_collect`](../../src/send.odin#L2225) | Build the distinct user addresses needed for group device discovery. |
-| [`socket_group_devices_append`](../../src/send.odin#L2277) | Append eligible device JIDs while excluding the sending device. |
-| [`socket_group_devices_batch`](../../src/send.odin#L2318) | Query one batch of users and append the devices in the response. |
-| [`pad_outbound_message`](../../src/send.odin#L2370) | Append a randomly chosen length of repeated padding bytes to a message. |
-| [`generate_outbound_message_id`](../../src/send.odin#L2383) | Generate a WhatsApp outbound message ID using random bytes. |
-| [`socket_same_device`](../../src/send.odin#L2389) | Compare the user, device and addressing domain of two device JIDs. |
-| [`socket_send_primary_device_message`](../../src/send.odin#L2404) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
-| [`message_stanza_extras`](../../src/send.odin#L2586) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
-| [`message_reaction`](../../src/send.odin#L2636) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
-| [`message_media`](../../src/send.odin#L2600) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
-| [`message_native_flow`](../../src/send.odin#L2672) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
-| [`stanza_extras_type`](../../src/send.odin#L2719) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
-| [`stanza_extras_append`](../../src/send.odin#L2737) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
+| [`device_sent_message_encode`](../../src/send.odin#L692) | Wrap a payload as the DeviceSentMessage this account's other devices receive, with its messageContextInfo beside it. |
+| [`socket_send_private_devices`](../../src/send.odin#L743) | Look up the person's devices and this account's other devices, encrypt the message for each, and commit the sessions, stanza and content before writing. |
+| [`socket_send_group`](../../src/send.odin#L1012) | Resolve group recipients and send or replay an encrypted outbound message. |
+| [`socket_group_device_select`](../../src/send.odin#L1091) | Resolve device addresses and select recipients for the group send. |
+| [`socket_group_sender_prepare`](../../src/send.odin#L1146) | Load or create the sending chain for this group and recipient set. |
+| [`socket_group_distribution_pad`](../../src/send.odin#L1181) | Encode and pad a sender-key distribution message. |
+| [`socket_group_participants_destroy`](../../src/send.odin#L1227) | Free the transient per-device participant data. |
+| [`socket_group_distribution_encrypt`](../../src/send.odin#L1240) | Encrypt a sender-key distribution for one device and stage its session. |
+| [`socket_group_participants_prepare`](../../src/send.odin#L1277) | Build participant nodes containing per-device encrypted distributions. Reactions ask each device to hide a decryption failure. |
+| [`socket_group_sender_stage`](../../src/send.odin#L1348) | Stage the updated sender-key record in the candidate store. |
+| [`socket_group_stanza_wire`](../../src/send.odin#L1384) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
+| [`socket_group_stanza_encode`](../../src/send.odin#L1459) | Prepare any required device identity and encode the group stanza. |
+| [`socket_group_content_stage`](../../src/send.odin#L1503) | Stage the original message content and destination for future retry. |
+| [`socket_group_existing_send`](../../src/send.odin#L1540) | Recognize an existing message ID and replay a pending send when appropriate. |
+| [`socket_group_existing_intent`](../../src/send.odin#L1572) | Check that stored content and destination match the requested message ID. |
+| [`socket_group_pending_replay`](../../src/send.odin#L1623) | Write the saved wire bytes for a pending outbound message. |
+| [`socket_group_outbound_commit`](../../src/send.odin#L1675) | Durably commit the outbound intent, wire bytes and encryption state. |
+| [`socket_group_dispatch`](../../src/send.odin#L1692) | Choose a message ID, encode and commit the stanza, then send it. |
+| [`socket_group_payload_send`](../../src/send.odin#L1751) | Pad and encrypt the group payload and stage the updated sender chain. |
+| [`socket_group_send_prepared`](../../src/send.odin#L1794) | Prepare sender keys and participant distributions before dispatch. |
+| [`socket_group_members_without`](../../src/send.odin#L1916) | Join a group's device list without the devices strict mode refused. |
+| [`socket_stage_session`](../../src/send.odin#L1936) | Serialize and stage a pairwise Signal session in the candidate store. |
+| [`socket_outgoing_session`](../../src/send.odin#L1976) | Load an outbound session. Sends establish missing ones with `socket_sessions_prefetch` first, so this never queries the network. |
+| [`socket_sessions_prefetch`](../../src/send.odin#L2013) | Before a send copies the store, query keys for devices with no session and commit each session in its own short transaction. Lists devices refused under strict mode. |
+| [`socket_session_establish`](../../src/send.odin#L2066) | Check a fetched bundle against the pin and commit a new session for it, with no network wait between the copy and the commit. |
+| [`socket_devices_without`](../../src/send.odin#L2142) | Remove refused devices from a device list, keeping its order. |
+| [`socket_outgoing_identity_validate`](../../src/send.odin#L2155) | Check the recipient identity against the stored identity pin. |
+| [`socket_outgoing_identity_change`](../../src/send.odin#L2174) | Trust a fetched bundle's new key, or under strict mode report the change and refuse the device. |
+| [`socket_outgoing_session_cached`](../../src/send.odin#L2209) | Decode a cached session and check its remote identity. |
+| [`socket_outgoing_keys_query`](../../src/send.odin#L2229) | Query the encryption key bundle for a destination device. |
+| [`socket_group_devices`](../../src/send.odin#L2258) | Collect the group's users and query their eligible devices. |
+| [`socket_group_users_collect`](../../src/send.odin#L2324) | Build the distinct user addresses needed for group device discovery. |
+| [`socket_group_devices_append`](../../src/send.odin#L2376) | Append eligible device JIDs while excluding the sending device. |
+| [`socket_group_devices_batch`](../../src/send.odin#L2417) | Query one batch of users and append the devices in the response. |
+| [`pad_outbound_message`](../../src/send.odin#L2469) | Append a randomly chosen length of repeated padding bytes to a message. |
+| [`generate_outbound_message_id`](../../src/send.odin#L2482) | Generate a WhatsApp outbound message ID using random bytes. |
+| [`socket_same_device`](../../src/send.odin#L2488) | Compare the user, device and addressing domain of two device JIDs. |
+| [`socket_send_primary_device_message`](../../src/send.odin#L2503) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
+| [`message_stanza_extras`](../../src/send.odin#L2696) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
+| [`message_reaction`](../../src/send.odin#L2746) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
+| [`message_media`](../../src/send.odin#L2710) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
+| [`message_native_flow`](../../src/send.odin#L2782) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
+| [`stanza_extras_type`](../../src/send.odin#L2829) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
+| [`stanza_extras_append`](../../src/send.odin#L2847) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
 
 <a id="file-src-signal-odin"></a>
 

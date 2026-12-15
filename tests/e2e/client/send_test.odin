@@ -319,3 +319,49 @@ group_sender_signing_key :: proc(store: ^wa.State_Store, key_name: string) -> [3
 
 	return record.states[record.count - 1].signing_public
 }
+
+// A notice that arrives while a send waits for keys commits on its own. The
+// send copies the store only after the keys arrive, so it cannot undo it.
+@(test)
+a_save_made_while_a_send_waits_for_keys_survives_the_send :: proc(t: ^testing.T) {
+	for chat in ([]string{"123@g.us", "222@s.whatsapp.net"}) {
+		peer := send_peer_new()
+		defer send_peer_destroy(peer)
+
+		context.user_ptr = peer
+		other_pin: [32]u8
+		other_pin[0] = 7
+		assert(wa.state_store_set(&peer.store, .Identity, "333:1@s.whatsapp.net", other_pin[:]).kind == .None)
+
+		// 222:2 has no session, so the send asks for its keys.
+		assert(wa.state_store_delete(&peer.store, .Session, "222:2@s.whatsapp.net").kind == .None)
+		wa.signal_session_clear(&peer.pairwise[1])
+		wa.signal_group_record_clear(&peer.groups[1])
+		peer.before_keys = proc(peer: ^Send_Peer) {
+			attrs := []wa.Binary_Node_Attribute {
+				{"from", "333@s.whatsapp.net"},
+				{"type", "encrypt"},
+				{"id", "identity-notice"},
+			}
+			send_peer_enqueue(peer, {tag = "notification", attrs = attrs, content = []wa.Binary_Node{{tag = "identity"}}})
+		}
+
+		id: string
+		error: wa.Socket_Error
+		if chat == "123@g.us" {
+			id, error = wa.socket_send_text(&peer.socket, chat, "hello")
+		} else {
+			id, error = wa.socket_send_private_text(&peer.socket, chat, "hello")
+		}
+
+		defer delete(id)
+
+		testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		testing.expect(t, peer.key_queries > 0)
+		_, still_pinned := wa.state_store_get(&peer.store, .Identity, "333:1@s.whatsapp.net")
+		testing.expectf(t, !still_pinned, "%s send restored a pin the notice cleared", chat)
+		_, session := wa.state_store_get(&peer.store, .Session, "222:2@s.whatsapp.net")
+		testing.expect(t, session)
+	}
+}

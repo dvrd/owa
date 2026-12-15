@@ -2,7 +2,7 @@
 
 [Catalog index](README.md) · [Name changes](renames.md)
 
-572 entries across 58 source files. Select a function to open its declaration.
+573 entries across 58 source files. Select a function to open its declaration.
 
 | Source file | Functions |
 |---|---:|
@@ -24,7 +24,7 @@
 | [tests/e2e/client/media_test.odin](#file-tests-e2e-client-media-test-odin) | 6 |
 | [tests/e2e/client/receive_test.odin](#file-tests-e2e-client-receive-test-odin) | 27 |
 | [tests/e2e/client/send_peer.odin](#file-tests-e2e-client-send-peer-odin) | 23 |
-| [tests/e2e/client/send_test.odin](#file-tests-e2e-client-send-test-odin) | 5 |
+| [tests/e2e/client/send_test.odin](#file-tests-e2e-client-send-test-odin) | 6 |
 | [tests/e2e/client/socket_test.odin](#file-tests-e2e-client-socket-test-odin) | 9 |
 | [tests/e2e/encrypted_recovery/compatibility.odin](#file-tests-e2e-encrypted-recovery-compatibility-odin) | 2 |
 | [tests/e2e/encrypted_recovery/file_error_darwin.odin](#file-tests-e2e-encrypted-recovery-file-error-darwin-odin) | 1 |
@@ -290,29 +290,29 @@
 
 | Function | Behavior |
 |---|---|
-| [`send_peer_private`](../../tests/e2e/client/send_peer.odin#L54) | Generate deterministic private-key material for a peer. |
-| [`send_peer_local`](../../tests/e2e/client/send_peer.odin#L67) | Construct a peer’s local Signal identity and prekeys. |
-| [`send_peer_bundle`](../../tests/e2e/client/send_peer.odin#L79) | Build and sign a remote prekey bundle. |
-| [`send_peer_noise_key`](../../tests/e2e/client/send_peer.odin#L100) | Construct deterministic transport-key bytes. |
-| [`send_peer_server_frame`](../../tests/e2e/client/send_peer.odin#L110) | Encode the peer’s binary WebSocket frame. |
-| [`send_peer_read`](../../tests/e2e/client/send_peer.odin#L128) | Serve queued peer data through the test transport. |
-| [`send_peer_close`](../../tests/e2e/client/send_peer.odin#L150) | Close the simulated peer connection. |
+| [`send_peer_private`](../../tests/e2e/client/send_peer.odin#L56) | Generate deterministic private-key material for a peer. |
+| [`send_peer_local`](../../tests/e2e/client/send_peer.odin#L69) | Construct a peer’s local Signal identity and prekeys. |
+| [`send_peer_bundle`](../../tests/e2e/client/send_peer.odin#L81) | Build and sign a remote prekey bundle. |
+| [`send_peer_noise_key`](../../tests/e2e/client/send_peer.odin#L102) | Construct deterministic transport-key bytes. |
+| [`send_peer_server_frame`](../../tests/e2e/client/send_peer.odin#L112) | Encode the peer’s binary WebSocket frame. |
+| [`send_peer_read`](../../tests/e2e/client/send_peer.odin#L130) | Serve queued peer data through the test transport. |
+| [`send_peer_close`](../../tests/e2e/client/send_peer.odin#L152) | Close the simulated peer connection. |
 | [`send_peer_deadline`](../../tests/e2e/client/send_peer.odin#L149) | Handle a stream deadline in the fixture. |
-| [`send_peer_enqueue`](../../tests/e2e/client/send_peer.odin#L154) | Queue an encrypted peer reply. |
-| [`send_peer_device_node`](../../tests/e2e/client/send_peer.odin#L181) | Build a device child for a discovery result. |
-| [`send_peer_user_node`](../../tests/e2e/client/send_peer.odin#L188) | Build a user node with its device list. |
-| [`send_peer_participant_node`](../../tests/e2e/client/send_peer.odin#L201) | Build a participant node for the group metadata response. |
-| [`send_peer_iq`](../../tests/e2e/client/send_peer.odin#L208) | Create the peer’s IQ response envelope. |
-| [`send_peer_device_index`](../../tests/e2e/client/send_peer.odin#L301) | Locate the fixture device matching an address. |
-| [`send_peer_keys`](../../tests/e2e/client/send_peer.odin#L309) | Build a key bundle response for the requested devices. |
-| [`send_peer_unpad`](../../tests/e2e/client/send_peer.odin#L356) | Remove test message padding before verification. |
-| [`send_peer_message`](../../tests/e2e/client/send_peer.odin#L379) | Decrypt and inspect the group message at the receiving peer. |
-| [`send_peer_write`](../../tests/e2e/client/send_peer.odin#L521) | Decode and route the client’s writes through the simulated server. |
-| [`send_peer_http`](../../tests/e2e/client/send_peer.odin#L590) | Handle fixture media HTTP requests. |
-| [`send_peer_new`](../../tests/e2e/client/send_peer.odin#L617) | Create the peer and its socket, devices and stores. |
-| [`send_peer_destroy`](../../tests/e2e/client/send_peer.odin#L682) | Close the socket and release fixture secrets and files. |
-| [`send_peer_use_pipe`](../../tests/e2e/client/send_peer.odin#L716) | Attach an operating-system pipe for polling behavior. |
-| [`send_peer_announce`](../../tests/e2e/client/send_peer.odin#L721) | Signal availability of test peer data. |
+| [`send_peer_enqueue`](../../tests/e2e/client/send_peer.odin#L156) | Queue an encrypted peer reply. |
+| [`send_peer_device_node`](../../tests/e2e/client/send_peer.odin#L183) | Build a device child for a discovery result. |
+| [`send_peer_user_node`](../../tests/e2e/client/send_peer.odin#L190) | Build a user node with its device list. |
+| [`send_peer_participant_node`](../../tests/e2e/client/send_peer.odin#L203) | Build a participant node for the group metadata response. |
+| [`send_peer_iq`](../../tests/e2e/client/send_peer.odin#L210) | Create the peer’s IQ response envelope. |
+| [`send_peer_device_index`](../../tests/e2e/client/send_peer.odin#L307) | Locate the fixture device matching an address. |
+| [`send_peer_keys`](../../tests/e2e/client/send_peer.odin#L315) | Build a key bundle response for the requested devices. |
+| [`send_peer_unpad`](../../tests/e2e/client/send_peer.odin#L362) | Remove test message padding before verification. |
+| [`send_peer_message`](../../tests/e2e/client/send_peer.odin#L385) | Decrypt and inspect the group message at the receiving peer. |
+| [`send_peer_write`](../../tests/e2e/client/send_peer.odin#L527) | Decode and route the client’s writes through the simulated server. |
+| [`send_peer_http`](../../tests/e2e/client/send_peer.odin#L596) | Handle fixture media HTTP requests. |
+| [`send_peer_new`](../../tests/e2e/client/send_peer.odin#L623) | Create the peer and its socket, devices and stores. |
+| [`send_peer_destroy`](../../tests/e2e/client/send_peer.odin#L688) | Close the socket and release fixture secrets and files. |
+| [`send_peer_use_pipe`](../../tests/e2e/client/send_peer.odin#L722) | Attach an operating-system pipe for polling behavior. |
+| [`send_peer_announce`](../../tests/e2e/client/send_peer.odin#L727) | Signal availability of test peer data. |
 
 <a id="file-tests-e2e-client-send-test-odin"></a>
 
@@ -325,6 +325,7 @@
 | [`private_send_to_a_device_with_a_new_key_trusts_it_or_skips_only_it`](../../tests/e2e/client/send_test.odin#L234) | Send to a contact whose second device has a new key: trusted by default, skipped alone under strict mode. |
 | [`group_send_leaves_a_refused_device_out_of_the_sender_key_membership`](../../tests/e2e/client/send_test.odin#L267) | Rotate the sender key when strict mode refuses a re-registered device and leave it out of the membership. |
 | [`group_sender_signing_key`](../../tests/e2e/client/send_test.odin#L308) | Read the current sender key's signing key, which changes only on rotation. |
+| [`a_save_made_while_a_send_waits_for_keys_survives_the_send`](../../tests/e2e/client/send_test.odin#L326) | Process an identity notice while a group or private send waits for keys, and check the send does not restore the cleared pin. |
 
 <a id="file-tests-e2e-client-socket-test-odin"></a>
 
