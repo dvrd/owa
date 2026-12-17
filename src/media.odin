@@ -17,6 +17,7 @@ import "core:thread"
 import "core:time"
 import "core:unicode/utf8"
 import "shared:async/http"
+import "shared:async"
 import "shared:surf"
 
 // Whole-file downloads authenticate the ciphertext and plaintext before returning bytes.
@@ -84,7 +85,7 @@ Media_Error :: struct {
 	protobuf:   Protobuf_Error,
 	allocation: mem.Allocator_Error,
 	http:       surf.HTTP_Error,
-	status:     int,
+	status:     async.HTTP_Status,
 	binary:     Binary_Node_Error,
 }
 
@@ -2075,7 +2076,7 @@ media_upload :: proc(
 	if settings.timeout < 0 {
 		return {}, {
 			kind = .HTTP_Failed,
-			http = {kind = .Invalid_Config, phase = .Configuration, write_effect = .Not_Sent},
+			http = {cause = async.Error(async.General_Error.Invalid_Config), phase = .Configuration, write_effect = .Not_Sent},
 		}
 	}
 
@@ -2118,7 +2119,7 @@ media_upload :: proc(
 		if remaining <= 0 {
 			return {}, {
 				kind = .HTTP_Failed,
-				http = {kind = .Deadline_Failed, phase = .Deadline, write_effect = effect},
+				http = {cause = async.Error(async.General_Error.Deadline_Exceeded), phase = .Deadline, write_effect = effect},
 			}
 		}
 
@@ -2198,11 +2199,11 @@ media_upload_exchange :: proc(
 		},
 		settings,
 	)
-	if he.kind != .None {
+	if he.cause != nil {
 		return {}, {kind = .HTTP_Failed, http = he}
 	}
 
-	if response.status < 200 || response.status >= 300 {
+	if int(response.status) < 200 || int(response.status) >= 300 {
 		status := response.status
 		surf.response_destroy(&response)
 		return {}, {kind = .HTTP_Status, status = status}
@@ -2301,11 +2302,11 @@ fetch_media_ciphertext :: proc(
 		},
 		settings,
 	)
-	if he.kind != .None {
+	if he.cause != nil {
 		return {}, {kind = .HTTP_Failed, http = he}
 	}
 
-	if response.status != 200 {
+	if response.status != .OK {
 		status := response.status
 		surf.response_destroy(&response)
 		return {}, {kind = .HTTP_Status, status = status}
@@ -2563,7 +2564,7 @@ media_retry_event_decode :: proc(
 		}
 
 		event.server_error = cast(u32)code
-		return event, {kind = .Server_Error, status = cast(int)code}
+		return event, {kind = .Server_Error, status = async.HTTP_Status(code)}
 	}
 
 	encrypted := node_child(node, "encrypt")
@@ -2869,7 +2870,7 @@ socket_http_execute :: proc(
 		return {}, e
 	}
 
-	if job.http_error.kind != .None {
+	if job.http_error.cause != nil {
 		return {}, {kind = .Media_Failed, media = {kind = .HTTP_Failed, http = job.http_error}}
 	}
 
@@ -2980,7 +2981,7 @@ socket_media_download_http :: proc(
 		socket.media_pool = nil
 		if job.media_pool == nil {
 			pool, e := media_http_pool_open(config, socket.websocket.transport)
-			if e.kind != .None {
+			if e.cause != nil {
 				return 0, {kind = .HTTP_Failed, http = e}, {}
 			}
 
@@ -3080,7 +3081,7 @@ socket_http_worker_execute :: proc(
 ) {
 	job := socket_http_current_job
 	if sync.atomic_load(&job.cancel) {
-		return {}, {kind = .Deadline_Failed}
+		return {}, {cause = async.Error(async.General_Error.Deadline_Exceeded)}
 	}
 
 	response: surf.Response
@@ -3097,7 +3098,7 @@ socket_http_worker_execute :: proc(
 
 	if sync.atomic_load(&job.cancel) {
 		surf.response_destroy(&response)
-		return {}, {kind = .Deadline_Failed}
+		return {}, {cause = async.Error(async.General_Error.Deadline_Exceeded)}
 	}
 
 	return response, e
@@ -3783,7 +3784,7 @@ socket_download_media :: proc(
 	}
 
 	if download_err.kind != .HTTP_Status ||
-	   (download_err.status != 404 && download_err.status != 410) {
+	   (download_err.status != .Not_Found && download_err.status != .Gone) {
 		return n, {kind = .Media_Failed, media = download_err}
 	}
 
@@ -3883,7 +3884,7 @@ socket_media_download_recover :: proc(
 	if notification.result != .Success {
 		return 0, {
 			kind = .Media_Failed,
-			media = {kind = .Server_Error, status = cast(int)notification.result},
+			media = {kind = .Server_Error, status = async.HTTP_Status(notification.result)},
 		}
 	}
 

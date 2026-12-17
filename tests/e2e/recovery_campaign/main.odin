@@ -182,7 +182,7 @@ verify_replay :: proc(f: ^Fixture) {
 
 	socket.websocket = {
 		phase = .Open,
-		max_message_size = 4096,
+		max_message_bytes = 4096,
 		data = &wire, read = wire_frames.reader(wire_read), write = wire_frames.writer(wire_write), close = wire_close,
 	}
 

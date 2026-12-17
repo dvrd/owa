@@ -442,97 +442,97 @@ before allocating a destination. Pass the original message and buffer to
 
 | Function | Behavior |
 |---|---|
-| [`media_keys_clear`](../../src/media.odin#L91) | Erase derived media keys. |
-| [`media_metadata_clear`](../../src/media.odin#L97) | Erase media metadata including the file key. |
-| [`media_key_generate`](../../src/media.odin#L103) | Generate a random key for one media file. |
-| [`media_keys_derive`](../../src/media.odin#L113) | Derive the IV, encryption key and MAC key for the media type. |
-| [`media_encrypt`](../../src/media.odin#L155) | Encrypt a complete file and produce its authenticated download metadata. |
-| [`media_decrypt`](../../src/media.odin#L230) | Verify and decrypt a complete encrypted media file. |
-| [`media_ciphertext_authenticate`](../../src/media.odin#L334) | Check the encrypted file digest and authentication tag. |
-| [`media_cbc_decrypt_blocks`](../../src/media.odin#L356) | Decrypt the media payload one AES-CBC block at a time. |
-| [`media_plaintext_validate`](../../src/media.odin#L380) | Check decrypted size and plaintext digest against the message metadata. |
-| [`compute_media_authentication_tag`](../../src/media.odin#L413) | Compute the media authentication tag over the IV and ciphertext. |
-| [`media_metadata_from_message`](../../src/media.odin#L483) | Extract and validate decryption metadata from a media message. |
-| [`media_download_url`](../../src/media.odin#L514) | Select the canonical CDN URL or build it from a validated direct path. |
-| [`media_message_encode`](../../src/media.odin#L565) | Serialize an image or document message in its protobuf envelope. |
-| [`media_message_decode`](../../src/media.odin#L593) | Decode supported media fields from a WhatsApp message. |
-| [`decode_audio_message`](../../src/media.odin#L669) | Decode audio attachments and voice notes, including their duration, MIME type, CDN path, encryption key, and hashes. |
-| [`media_message_field_known`](../../src/media.odin#L744) | Recognize the fields supported for the selected media type. |
-| [`media_message_integer_decode`](../../src/media.odin#L771) | Read numeric media properties such as file length and timestamp. |
-| [`media_message_bytes_decode`](../../src/media.odin#L801) | Assign a bytes or nested-context field to the decoded media. |
-| [`media_message_string_decode`](../../src/media.odin#L846) | Validate and read text properties for the selected media type. |
-| [`reaction_message_encode`](../../src/media.odin#L880) | Encode a reaction and its target message key. |
-| [`reaction_message_decode`](../../src/media.odin#L904) | Decode a reaction and its target message key. |
-| [`reaction_message_field_decode`](../../src/media.odin#L948) | Decode one reaction field and check its type. |
-| [`reaction_checkmark_encode`](../../src/media.odin#L991) | Build the predefined checkmark reaction to a target message. |
-| [`media_error_from_protobuf_writer`](../../src/media.odin#L1016) | Translate protobuf writer errors into media errors. |
-| [`media_emit_envelope`](../../src/media.odin#L1045) | Write the outer WhatsApp message field containing the media body. |
-| [`media_emit_body`](../../src/media.odin#L1069) | Write the fields of an image or document message. |
-| [`media_emit_kind_validate`](../../src/media.odin#L1196) | Check that the supplied properties are valid for the selected media type. |
-| [`media_emit_bytes_fields`](../../src/media.odin#L1217) | Write binary media fields such as keys and file digests. |
-| [`media_emit_integer_context_fields`](../../src/media.odin#L1249) | Write numeric media properties and any nested context. |
-| [`media_emit_context`](../../src/media.odin#L1295) | Write mentions, quotes and other supported media context fields. |
-| [`reaction_emit_envelope`](../../src/media.odin#L1325) | Write the outer message containing a reaction. |
-| [`reaction_emit_body`](../../src/media.odin#L1342) | Write the reaction target, text and timestamp. |
-| [`media_emit_message_key`](../../src/media.odin#L1375) | Serialize the remote JID, stanza ID and sender information for a message key. |
-| [`media_extract_content`](../../src/media.odin#L1393) | Locate the requested content inside a supported message envelope. |
-| [`media_extract_wrapper`](../../src/media.odin#L1452) | Descend through a wrapped message to locate supported content. |
-| [`media_context_decode`](../../src/media.odin#L1497) | Decode the context attached to a media message. |
-| [`decode_reaction_target_message_key`](../../src/media.odin#L1552) | Decode a protobuf message key identifying the target stanza. |
-| [`media_validate_protobuf`](../../src/media.odin#L1607) | Check that a byte slice consists of readable protobuf fields. |
-| [`media_http_native`](../../src/media.odin#L1637) | Execute a media HTTP request using the native network client. |
-| [`media_connection_query_encode`](../../src/media.odin#L1668) | Encode an IQ requesting media connection credentials and hosts. |
-| [`media_connection_decode`](../../src/media.odin#L1695) | Parse upload authorization, expiry and host limits from the media connection result. |
-| [`media_connection_node_decode`](../../src/media.odin#L1746) | Validate the media connection IQ and select its media node. |
-| [`media_connection_hosts_validate`](../../src/media.odin#L1798) | Validate and count candidate media upload hosts. |
-| [`read_media_host_upload_limit`](../../src/media.odin#L1825) | Read a media host's maximum permitted content length. |
-| [`media_upload_url`](../../src/media.odin#L1836) | Build the upload endpoint from the host, encrypted hash and authorization. |
-| [`media_upload_auth_encode`](../../src/media.odin#L1907) | Percent-encode the upload authorization for the query string. |
-| [`media_upload_response_decode`](../../src/media.odin#L1942) | Decode the upload result and validate its URL and direct path. |
-| [`media_upload_json_depth_validate`](../../src/media.odin#L2003) | Bound JSON nesting before parsing a media upload response. |
-| [`media_upload`](../../src/media.odin#L2050) | Try eligible upload hosts within the overall time budget. |
-| [`media_upload_input_validate`](../../src/media.odin#L2151) | Check the upload inputs, metadata and encrypted payload digest. |
-| [`media_upload_exchange`](../../src/media.odin#L2180) | Send an upload to one host and parse its response. |
-| [`media_download`](../../src/media.odin#L2222) | Fetch the encrypted media, authenticate it and decrypt into the output. |
-| [`fetch_media_ciphertext`](../../src/media.odin#L2267) | Fetch bounded media ciphertext from a validated CDN URL and check the HTTP status. |
-| [`media_download_settings`](../../src/media.odin#L2317) | Validate download bounds and prepare HTTP settings. |
-| [`media_request_id_valid`](../../src/media.odin#L2337) | Check a media IQ request ID's length and UTF-8 encoding. |
-| [`media_hostname_valid`](../../src/media.odin#L2341) | Validate the labels of a media hostname. |
-| [`media_retry_request_encode`](../../src/media.odin#L2402) | Generate a nonce and encode an encrypted media retry request. |
-| [`media_retry_request_with_nonce`](../../src/media.odin#L2422) | Encrypt a retry request using the supplied nonce and derived key. |
-| [`media_retry_receipt_encode`](../../src/media.odin#L2469) | Build the retry receipt stanza with its encrypted payload. |
-| [`media_retry_request_validate`](../../src/media.odin#L2520) | Check the target message, owner JID and fields of a retry request. |
-| [`media_retry_event_decode`](../../src/media.odin#L2540) | Decode a media retry notification or server error. |
-| [`media_retry_event_route_validate`](../../src/media.odin#L2597) | Validate the notification's routing and its retry children. |
-| [`media_retry_decrypt`](../../src/media.odin#L2656) | Authenticate and decrypt a media retry response. |
-| [`derive_media_retry_key`](../../src/media.odin#L2726) | Derive the AES-GCM retry key from the file's media key. |
-| [`media_retry_notification_decode`](../../src/media.odin#L2738) | Read the result, stanza ID and refreshed direct path from retry data. |
-| [`socket_http_execute`](../../src/media.odin#L2848) | Execute an HTTP job while the socket continues processing events. |
-| [`socket_media_upload_http`](../../src/media.odin#L2879) | Upload media with the socket's HTTP configuration and event handling. |
-| [`socket_media_download_http`](../../src/media.odin#L2921) | Download media using the socket and the appropriate HTTP execution path. |
-| [`socket_media_download_direct`](../../src/media.odin#L3016) | Run the direct media download for the supplied job. |
-| [`socket_http_worker`](../../src/media.odin#L3026) | Dispatch an HTTP worker job and publish its completion. |
-| [`socket_http_worker_execute`](../../src/media.odin#L3074) | Execute one worker request with cancellation checks. |
-| [`socket_http_run`](../../src/media.odin#L3106) | Run the worker while pumping the socket and join it on exit. |
-| [`socket_media_retry_enqueue`](../../src/media.odin#L3177) | Queue an owning copy of a retry notification for later correlation. |
-| [`socket_http_event_process`](../../src/media.odin#L3216) | Preserve messages and retry notifications received during HTTP work. |
-| [`socket_send_image`](../../src/media.odin#L3234) | Encrypt, upload and send a group image with its caption. |
-| [`socket_send_document`](../../src/media.odin#L3247) | Encrypt, upload and send a group document with its filename. |
-| [`socket_send_reaction`](../../src/media.odin#L3271) | Encode and send a group reaction to the target message. |
-| [`socket_react`](../../src/media.odin#L3314) | React to a received message in its group or private chat, or remove the reaction with an empty emoji. A private reaction reaches every device of both people. |
-| [`socket_reaction_read`](../../src/media.odin#L3395) | Read a reaction from a received message, skipping other messages, reactions to other messages and people other than the respondent. |
-| [`socket_send_media`](../../src/media.odin#L3429) | Validate a media send, reuse stored intent if possible, then encrypt, upload and send. |
-| [`socket_media_existing_send`](../../src/media.odin#L3508) | Check whether a prior send can satisfy this media request and message ID. |
-| [`socket_media_send_validate`](../../src/media.odin#L3584) | Validate the destination and media properties before starting a send. |
-| [`socket_media_upload`](../../src/media.odin#L3624) | Request upload credentials and upload the encrypted file. |
-| [`socket_media_message_send`](../../src/media.odin#L3678) | Encode uploaded metadata and dispatch the group message. |
-| [`socket_download_media`](../../src/media.odin#L3740) | Download media from a received message and recover an expired location when supported. |
-| [`socket_media_retry_send`](../../src/media.odin#L3799) | Send an encrypted retry receipt for the requested media. |
-| [`socket_media_download_recover`](../../src/media.odin#L3824) | Obtain a refreshed direct path and retry the authenticated download. |
-| [`socket_media_owner_jid`](../../src/media.odin#L3912) | Resolve the account's owner JID for a media retry receipt. |
-| [`socket_media_wait_retry`](../../src/media.odin#L3950) | Wait for the media retry notification matching the stanza ID. |
-| [`socket_media_retry_event_read`](../../src/media.odin#L4018) | Poll for socket events within the retry deadline. |
-| [`socket_media_notification_open`](../../src/media.odin#L4051) | Validate the retry notification and decrypt its response. |
+| [`media_keys_clear`](../../src/media.odin#L92) | Erase derived media keys. |
+| [`media_metadata_clear`](../../src/media.odin#L98) | Erase media metadata including the file key. |
+| [`media_key_generate`](../../src/media.odin#L104) | Generate a random key for one media file. |
+| [`media_keys_derive`](../../src/media.odin#L114) | Derive the IV, encryption key and MAC key for the media type. |
+| [`media_encrypt`](../../src/media.odin#L156) | Encrypt a complete file and produce its authenticated download metadata. |
+| [`media_decrypt`](../../src/media.odin#L231) | Verify and decrypt a complete encrypted media file. |
+| [`media_ciphertext_authenticate`](../../src/media.odin#L335) | Check the encrypted file digest and authentication tag. |
+| [`media_cbc_decrypt_blocks`](../../src/media.odin#L357) | Decrypt the media payload one AES-CBC block at a time. |
+| [`media_plaintext_validate`](../../src/media.odin#L381) | Check decrypted size and plaintext digest against the message metadata. |
+| [`compute_media_authentication_tag`](../../src/media.odin#L414) | Compute the media authentication tag over the IV and ciphertext. |
+| [`media_metadata_from_message`](../../src/media.odin#L484) | Extract and validate decryption metadata from a media message. |
+| [`media_download_url`](../../src/media.odin#L515) | Select the canonical CDN URL or build it from a validated direct path. |
+| [`media_message_encode`](../../src/media.odin#L566) | Serialize an image or document message in its protobuf envelope. |
+| [`media_message_decode`](../../src/media.odin#L594) | Decode supported media fields from a WhatsApp message. |
+| [`decode_audio_message`](../../src/media.odin#L670) | Decode audio attachments and voice notes, including their duration, MIME type, CDN path, encryption key, and hashes. |
+| [`media_message_field_known`](../../src/media.odin#L745) | Recognize the fields supported for the selected media type. |
+| [`media_message_integer_decode`](../../src/media.odin#L772) | Read numeric media properties such as file length and timestamp. |
+| [`media_message_bytes_decode`](../../src/media.odin#L802) | Assign a bytes or nested-context field to the decoded media. |
+| [`media_message_string_decode`](../../src/media.odin#L847) | Validate and read text properties for the selected media type. |
+| [`reaction_message_encode`](../../src/media.odin#L881) | Encode a reaction and its target message key. |
+| [`reaction_message_decode`](../../src/media.odin#L905) | Decode a reaction and its target message key. |
+| [`reaction_message_field_decode`](../../src/media.odin#L949) | Decode one reaction field and check its type. |
+| [`reaction_checkmark_encode`](../../src/media.odin#L992) | Build the predefined checkmark reaction to a target message. |
+| [`media_error_from_protobuf_writer`](../../src/media.odin#L1017) | Translate protobuf writer errors into media errors. |
+| [`media_emit_envelope`](../../src/media.odin#L1046) | Write the outer WhatsApp message field containing the media body. |
+| [`media_emit_body`](../../src/media.odin#L1070) | Write the fields of an image or document message. |
+| [`media_emit_kind_validate`](../../src/media.odin#L1197) | Check that the supplied properties are valid for the selected media type. |
+| [`media_emit_bytes_fields`](../../src/media.odin#L1218) | Write binary media fields such as keys and file digests. |
+| [`media_emit_integer_context_fields`](../../src/media.odin#L1250) | Write numeric media properties and any nested context. |
+| [`media_emit_context`](../../src/media.odin#L1296) | Write mentions, quotes and other supported media context fields. |
+| [`reaction_emit_envelope`](../../src/media.odin#L1326) | Write the outer message containing a reaction. |
+| [`reaction_emit_body`](../../src/media.odin#L1343) | Write the reaction target, text and timestamp. |
+| [`media_emit_message_key`](../../src/media.odin#L1376) | Serialize the remote JID, stanza ID and sender information for a message key. |
+| [`media_extract_content`](../../src/media.odin#L1394) | Locate the requested content inside a supported message envelope. |
+| [`media_extract_wrapper`](../../src/media.odin#L1453) | Descend through a wrapped message to locate supported content. |
+| [`media_context_decode`](../../src/media.odin#L1498) | Decode the context attached to a media message. |
+| [`decode_reaction_target_message_key`](../../src/media.odin#L1553) | Decode a protobuf message key identifying the target stanza. |
+| [`media_validate_protobuf`](../../src/media.odin#L1608) | Check that a byte slice consists of readable protobuf fields. |
+| [`media_http_native`](../../src/media.odin#L1638) | Execute a media HTTP request using the native network client. |
+| [`media_connection_query_encode`](../../src/media.odin#L1669) | Encode an IQ requesting media connection credentials and hosts. |
+| [`media_connection_decode`](../../src/media.odin#L1696) | Parse upload authorization, expiry and host limits from the media connection result. |
+| [`media_connection_node_decode`](../../src/media.odin#L1747) | Validate the media connection IQ and select its media node. |
+| [`media_connection_hosts_validate`](../../src/media.odin#L1799) | Validate and count candidate media upload hosts. |
+| [`read_media_host_upload_limit`](../../src/media.odin#L1826) | Read a media host's maximum permitted content length. |
+| [`media_upload_url`](../../src/media.odin#L1837) | Build the upload endpoint from the host, encrypted hash and authorization. |
+| [`media_upload_auth_encode`](../../src/media.odin#L1908) | Percent-encode the upload authorization for the query string. |
+| [`media_upload_response_decode`](../../src/media.odin#L1943) | Decode the upload result and validate its URL and direct path. |
+| [`media_upload_json_depth_validate`](../../src/media.odin#L2004) | Bound JSON nesting before parsing a media upload response. |
+| [`media_upload`](../../src/media.odin#L2051) | Try eligible upload hosts within the overall time budget. |
+| [`media_upload_input_validate`](../../src/media.odin#L2152) | Check the upload inputs, metadata and encrypted payload digest. |
+| [`media_upload_exchange`](../../src/media.odin#L2181) | Send an upload to one host and parse its response. |
+| [`media_download`](../../src/media.odin#L2223) | Fetch the encrypted media, authenticate it and decrypt into the output. |
+| [`fetch_media_ciphertext`](../../src/media.odin#L2268) | Fetch bounded media ciphertext from a validated CDN URL and check the HTTP status. |
+| [`media_download_settings`](../../src/media.odin#L2318) | Validate download bounds and prepare HTTP settings. |
+| [`media_request_id_valid`](../../src/media.odin#L2338) | Check a media IQ request ID's length and UTF-8 encoding. |
+| [`media_hostname_valid`](../../src/media.odin#L2342) | Validate the labels of a media hostname. |
+| [`media_retry_request_encode`](../../src/media.odin#L2403) | Generate a nonce and encode an encrypted media retry request. |
+| [`media_retry_request_with_nonce`](../../src/media.odin#L2423) | Encrypt a retry request using the supplied nonce and derived key. |
+| [`media_retry_receipt_encode`](../../src/media.odin#L2470) | Build the retry receipt stanza with its encrypted payload. |
+| [`media_retry_request_validate`](../../src/media.odin#L2521) | Check the target message, owner JID and fields of a retry request. |
+| [`media_retry_event_decode`](../../src/media.odin#L2541) | Decode a media retry notification or server error. |
+| [`media_retry_event_route_validate`](../../src/media.odin#L2598) | Validate the notification's routing and its retry children. |
+| [`media_retry_decrypt`](../../src/media.odin#L2657) | Authenticate and decrypt a media retry response. |
+| [`derive_media_retry_key`](../../src/media.odin#L2727) | Derive the AES-GCM retry key from the file's media key. |
+| [`media_retry_notification_decode`](../../src/media.odin#L2739) | Read the result, stanza ID and refreshed direct path from retry data. |
+| [`socket_http_execute`](../../src/media.odin#L2849) | Execute an HTTP job while the socket continues processing events. |
+| [`socket_media_upload_http`](../../src/media.odin#L2880) | Upload media with the socket's HTTP configuration and event handling. |
+| [`socket_media_download_http`](../../src/media.odin#L2922) | Download media using the socket and the appropriate HTTP execution path. |
+| [`socket_media_download_direct`](../../src/media.odin#L3017) | Run the direct media download for the supplied job. |
+| [`socket_http_worker`](../../src/media.odin#L3027) | Dispatch an HTTP worker job and publish its completion. |
+| [`socket_http_worker_execute`](../../src/media.odin#L3075) | Execute one worker request with cancellation checks. |
+| [`socket_http_run`](../../src/media.odin#L3107) | Run the worker while pumping the socket and join it on exit. |
+| [`socket_media_retry_enqueue`](../../src/media.odin#L3178) | Queue an owning copy of a retry notification for later correlation. |
+| [`socket_http_event_process`](../../src/media.odin#L3217) | Preserve messages and retry notifications received during HTTP work. |
+| [`socket_send_image`](../../src/media.odin#L3235) | Encrypt, upload and send a group image with its caption. |
+| [`socket_send_document`](../../src/media.odin#L3248) | Encrypt, upload and send a group document with its filename. |
+| [`socket_send_reaction`](../../src/media.odin#L3272) | Encode and send a group reaction to the target message. |
+| [`socket_react`](../../src/media.odin#L3315) | React to a received message in its group or private chat, or remove the reaction with an empty emoji. A private reaction reaches every device of both people. |
+| [`socket_reaction_read`](../../src/media.odin#L3396) | Read a reaction from a received message, skipping other messages, reactions to other messages and people other than the respondent. |
+| [`socket_send_media`](../../src/media.odin#L3430) | Validate a media send, reuse stored intent if possible, then encrypt, upload and send. |
+| [`socket_media_existing_send`](../../src/media.odin#L3509) | Check whether a prior send can satisfy this media request and message ID. |
+| [`socket_media_send_validate`](../../src/media.odin#L3585) | Validate the destination and media properties before starting a send. |
+| [`socket_media_upload`](../../src/media.odin#L3625) | Request upload credentials and upload the encrypted file. |
+| [`socket_media_message_send`](../../src/media.odin#L3679) | Encode uploaded metadata and dispatch the group message. |
+| [`socket_download_media`](../../src/media.odin#L3741) | Download media from a received message and recover an expired location when supported. |
+| [`socket_media_retry_send`](../../src/media.odin#L3800) | Send an encrypted retry receipt for the requested media. |
+| [`socket_media_download_recover`](../../src/media.odin#L3825) | Obtain a refreshed direct path and retry the authenticated download. |
+| [`socket_media_owner_jid`](../../src/media.odin#L3913) | Resolve the account's owner JID for a media retry receipt. |
+| [`socket_media_wait_retry`](../../src/media.odin#L3951) | Wait for the media retry notification matching the stanza ID. |
+| [`socket_media_retry_event_read`](../../src/media.odin#L4019) | Poll for socket events within the retry deadline. |
+| [`socket_media_notification_open`](../../src/media.odin#L4052) | Validate the retry notification and decrypt its response. |
 
 <a id="file-src-pairing-odin"></a>
 
@@ -540,73 +540,73 @@ before allocating a destination. Pass the original message and buffer to
 
 | Function | Behavior |
 |---|---|
-| [`default_client_payload_config`](../../src/pairing.odin#L155) | Construct the default device and browser profile for a WhatsApp client payload. |
-| [`session_init`](../../src/pairing.odin#L164) | Initialize a session after validating its client, pairing settings and stored credentials. |
-| [`session_start`](../../src/pairing.odin#L218) | Checkpoint credentials, build the client payload and start the authenticated handshake. |
-| [`session_read`](../../src/pairing.odin#L247) | Read a client payload and dispatch its session event. |
-| [`session_process`](../../src/pairing.odin#L279) | Decode an incoming stanza and advance the login or pairing session. |
-| [`session_node_observe`](../../src/pairing.odin#L338) | Notify the observer of an incoming node and its acknowledgement class. |
-| [`session_stream_ack_class`](../../src/pairing.odin#L369) | Classify acknowledgements present in a stream node. |
-| [`session_ack_class`](../../src/pairing.odin#L408) | Map a stanza's class attribute to a protocol acknowledgement class. |
-| [`session_stream_error`](../../src/pairing.odin#L448) | Translate a stream error into a session event or terminal failure. |
-| [`session_login_accept`](../../src/pairing.odin#L471) | Accept a successful login and clear temporary pairing material. |
-| [`session_pair_device`](../../src/pairing.odin#L489) | Handle a pair-device request, send its reply and emit the first QR code. |
-| [`session_reg_refresh`](../../src/pairing.odin#L537) | Recognise a companion_reg_refresh notification that retires the pairing adv secret. |
-| [`session_reg_refresh_handle`](../../src/pairing.odin#L552) | While pairing, rotate and persist the adv secret, acknowledge the notification and show the current QR again. |
-| [`session_pair_success`](../../src/pairing.odin#L612) | Verify pairing success, checkpoint the account and send its signature reply. |
-| [`session_tick`](../../src/pairing.odin#L653) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
-| [`session_close`](../../src/pairing.odin#L705) | Release session resources, erase pairing material and close the client. |
-| [`session_payload_encode`](../../src/pairing.odin#L726) | Build a registration or login payload for the current credentials. |
-| [`session_checkpoint`](../../src/pairing.odin#L776) | Save authentication state to the configured checkpoint path. |
-| [`session_can_receive`](../../src/pairing.odin#L788) | Check whether the current session phase permits reads. |
-| [`session_state_error`](../../src/pairing.odin#L801) | Return the stored failure or an invalid-session-state error. |
-| [`session_fail`](../../src/pairing.odin#L809) | Mark the session failed and release its transport and temporary data. |
-| [`session_send_keepalive_ping`](../../src/pairing.odin#L820) | Encode and send a keepalive ping IQ. |
-| [`pairing_node_child`](../../src/pairing.odin#L930) | Find a tagged child in the pairing stanza. |
-| [`pairing_jid_decode`](../../src/pairing.odin#L944) | Parse a supported user JID into numeric user and device components. |
-| [`pairing_qr_format_valid`](../../src/pairing.odin#L1012) | Check whether the QR format is supported. |
-| [`pairing_qr_companion_type`](../../src/pairing.odin#L1018) | Map a browser or platform name to the companion type in a linked-device QR. |
-| [`pairing_qr_encode`](../../src/pairing.odin#L1041) | Encode the pairing reference and public credential fields as QR text. |
-| [`pairing_device_handle`](../../src/pairing.odin#L1105) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
-| [`pairing_refs_decode`](../../src/pairing.odin#L1171) | Extract and validate the QR references from a pair-device stanza. |
-| [`pairing_qr_next`](../../src/pairing.odin#L1199) | Emit the next pairing reference as a QR and update its expiry. |
-| [`pairing_qr_current`](../../src/pairing.odin#L1249) | Encode the QR shown last again from the current adv secret without spending a ref. |
-| [`pairing_qr_clear`](../../src/pairing.odin#L1277) | Erase outstanding pairing references and QR state. |
-| [`pairing_success_handle`](../../src/pairing.odin#L1285) | Authenticate a pairing-success stanza and construct its signed reply. |
-| [`pairing_success_stanza_decode`](../../src/pairing.odin#L1352) | Validate the pairing-success envelope and select its identity and device nodes. |
-| [`pairing_success_hmac_decode`](../../src/pairing.odin#L1384) | Decode the identity wrapper and authenticate its HMAC. |
-| [`pairing_success_signed_identity_decode`](../../src/pairing.odin#L1422) | Decode the signed identity and its embedded device details. |
-| [`pairing_success_metadata_decode`](../../src/pairing.odin#L1453) | Read the paired device's JID and optional business/platform metadata. |
-| [`pairing_success_signatures_prepare`](../../src/pairing.odin#L1492) | Verify the account signature and sign the new device identity. |
-| [`pairing_success_reply_encode`](../../src/pairing.odin#L1537) | Encode the pair-device-sign IQ result. |
-| [`pairing_ref_valid`](../../src/pairing.odin#L1588) | Check pairing reference length and permitted characters. |
-| [`paired_account_validate`](../../src/pairing.odin#L1604) | Validate the paired account, its stored identity and signatures. |
-| [`paired_account_signature_domain`](../../src/pairing.odin#L1646) | Choose the signing domain for the account type. |
-| [`paired_account_signatures_validate`](../../src/pairing.odin#L1671) | Verify the stored account and device signatures. |
-| [`qr_encode`](../../src/pairing.odin#L1846) | Encode text as a QR matrix and select a mask. |
-| [`qr_data_encode`](../../src/pairing.odin#L1919) | Write QR byte-mode payload bits, terminator and padding. |
-| [`qr_module_is_dark`](../../src/pairing.odin#L1938) | Read a module at the requested QR coordinates. |
-| [`qr_terminal_render`](../../src/pairing.odin#L1957) | Render a QR matrix as terminal cells with a quiet border. |
-| [`qr_terminal_destroy`](../../src/pairing.odin#L2013) | Release the allocated terminal rendering. |
-| [`qr_bits_write`](../../src/pairing.odin#L2017) | Write a fixed number of bits into the QR data stream. |
-| [`qr_count_raw_data_modules`](../../src/pairing.odin#L2024) | Calculate the number of raw data modules for a QR version. |
-| [`qr_data_codeword_count`](../../src/pairing.odin#L2038) | Calculate the available data codewords after error correction. |
-| [`qr_gf256_multiply`](../../src/pairing.odin#L2042) | Multiply two QR error-correction field elements. |
-| [`qr_interleave`](../../src/pairing.odin#L2053) | Generate error-correction codewords and interleave QR blocks. |
-| [`qr_set_function`](../../src/pairing.odin#L2109) | Set a QR module and mark it reserved for a function pattern. |
-| [`qr_draw_function_patterns`](../../src/pairing.odin#L2123) | Draw and reserve the fixed QR function patterns. |
-| [`qr_write_format_bits`](../../src/pairing.odin#L2194) | Write the mask and error-correction format bits to the matrix. |
-| [`qr_apply_data_mask`](../../src/pairing.odin#L2228) | Apply the selected mask to data modules. |
-| [`qr_penalty`](../../src/pairing.odin#L2266) | Score a QR matrix for visual patterns penalized by the specification. |
-| [`qr_history_add`](../../src/pairing.odin#L2337) | Shift a new run length into the QR pattern history. |
-| [`qr_history_patterns`](../../src/pairing.odin#L2350) | Count finder-like sequences in the recent runs. |
-| [`web_version_discover`](../../src/pairing.odin#L2407) | Fetch WhatsApp Web version metadata and select a usable revision. |
-| [`web_version_revision`](../../src/pairing.odin#L2476) | Extract the client revision from the WhatsApp Web service worker. |
-| [`match_client_revision_key_at`](../../src/pairing.odin#L2520) | Recognize a revision field at a position in plain or escaped text. |
-| [`parse_client_revision_digits`](../../src/pairing.odin#L2551) | Parse an unsigned revision following the field. |
-| [`revision_space`](../../src/pairing.odin#L2619) | Recognize whitespace around a revision value. |
-| [`web_version_parse`](../../src/pairing.odin#L2623) | Parse a dotted WhatsApp Web version into numeric components. |
-| [`version_fetch_http`](../../src/pairing.odin#L2669) | Fetch version metadata over HTTP with the client headers. |
+| [`default_client_payload_config`](../../src/pairing.odin#L156) | Construct the default device and browser profile for a WhatsApp client payload. |
+| [`session_init`](../../src/pairing.odin#L165) | Initialize a session after validating its client, pairing settings and stored credentials. |
+| [`session_start`](../../src/pairing.odin#L219) | Checkpoint credentials, build the client payload and start the authenticated handshake. |
+| [`session_read`](../../src/pairing.odin#L248) | Read a client payload and dispatch its session event. |
+| [`session_process`](../../src/pairing.odin#L280) | Decode an incoming stanza and advance the login or pairing session. |
+| [`session_node_observe`](../../src/pairing.odin#L339) | Notify the observer of an incoming node and its acknowledgement class. |
+| [`session_stream_ack_class`](../../src/pairing.odin#L370) | Classify acknowledgements present in a stream node. |
+| [`session_ack_class`](../../src/pairing.odin#L409) | Map a stanza's class attribute to a protocol acknowledgement class. |
+| [`session_stream_error`](../../src/pairing.odin#L449) | Translate a stream error into a session event or terminal failure. |
+| [`session_login_accept`](../../src/pairing.odin#L472) | Accept a successful login and clear temporary pairing material. |
+| [`session_pair_device`](../../src/pairing.odin#L490) | Handle a pair-device request, send its reply and emit the first QR code. |
+| [`session_reg_refresh`](../../src/pairing.odin#L538) | Recognise a companion_reg_refresh notification that retires the pairing adv secret. |
+| [`session_reg_refresh_handle`](../../src/pairing.odin#L553) | While pairing, rotate and persist the adv secret, acknowledge the notification and show the current QR again. |
+| [`session_pair_success`](../../src/pairing.odin#L613) | Verify pairing success, checkpoint the account and send its signature reply. |
+| [`session_tick`](../../src/pairing.odin#L654) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
+| [`session_close`](../../src/pairing.odin#L706) | Release session resources, erase pairing material and close the client. |
+| [`session_payload_encode`](../../src/pairing.odin#L727) | Build a registration or login payload for the current credentials. |
+| [`session_checkpoint`](../../src/pairing.odin#L777) | Save authentication state to the configured checkpoint path. |
+| [`session_can_receive`](../../src/pairing.odin#L789) | Check whether the current session phase permits reads. |
+| [`session_state_error`](../../src/pairing.odin#L802) | Return the stored failure or an invalid-session-state error. |
+| [`session_fail`](../../src/pairing.odin#L810) | Mark the session failed and release its transport and temporary data. |
+| [`session_send_keepalive_ping`](../../src/pairing.odin#L821) | Encode and send a keepalive ping IQ. |
+| [`pairing_node_child`](../../src/pairing.odin#L931) | Find a tagged child in the pairing stanza. |
+| [`pairing_jid_decode`](../../src/pairing.odin#L945) | Parse a supported user JID into numeric user and device components. |
+| [`pairing_qr_format_valid`](../../src/pairing.odin#L1013) | Check whether the QR format is supported. |
+| [`pairing_qr_companion_type`](../../src/pairing.odin#L1019) | Map a browser or platform name to the companion type in a linked-device QR. |
+| [`pairing_qr_encode`](../../src/pairing.odin#L1042) | Encode the pairing reference and public credential fields as QR text. |
+| [`pairing_device_handle`](../../src/pairing.odin#L1106) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
+| [`pairing_refs_decode`](../../src/pairing.odin#L1172) | Extract and validate the QR references from a pair-device stanza. |
+| [`pairing_qr_next`](../../src/pairing.odin#L1200) | Emit the next pairing reference as a QR and update its expiry. |
+| [`pairing_qr_current`](../../src/pairing.odin#L1250) | Encode the QR shown last again from the current adv secret without spending a ref. |
+| [`pairing_qr_clear`](../../src/pairing.odin#L1278) | Erase outstanding pairing references and QR state. |
+| [`pairing_success_handle`](../../src/pairing.odin#L1286) | Authenticate a pairing-success stanza and construct its signed reply. |
+| [`pairing_success_stanza_decode`](../../src/pairing.odin#L1353) | Validate the pairing-success envelope and select its identity and device nodes. |
+| [`pairing_success_hmac_decode`](../../src/pairing.odin#L1385) | Decode the identity wrapper and authenticate its HMAC. |
+| [`pairing_success_signed_identity_decode`](../../src/pairing.odin#L1423) | Decode the signed identity and its embedded device details. |
+| [`pairing_success_metadata_decode`](../../src/pairing.odin#L1454) | Read the paired device's JID and optional business/platform metadata. |
+| [`pairing_success_signatures_prepare`](../../src/pairing.odin#L1493) | Verify the account signature and sign the new device identity. |
+| [`pairing_success_reply_encode`](../../src/pairing.odin#L1538) | Encode the pair-device-sign IQ result. |
+| [`pairing_ref_valid`](../../src/pairing.odin#L1589) | Check pairing reference length and permitted characters. |
+| [`paired_account_validate`](../../src/pairing.odin#L1605) | Validate the paired account, its stored identity and signatures. |
+| [`paired_account_signature_domain`](../../src/pairing.odin#L1647) | Choose the signing domain for the account type. |
+| [`paired_account_signatures_validate`](../../src/pairing.odin#L1672) | Verify the stored account and device signatures. |
+| [`qr_encode`](../../src/pairing.odin#L1847) | Encode text as a QR matrix and select a mask. |
+| [`qr_data_encode`](../../src/pairing.odin#L1920) | Write QR byte-mode payload bits, terminator and padding. |
+| [`qr_module_is_dark`](../../src/pairing.odin#L1939) | Read a module at the requested QR coordinates. |
+| [`qr_terminal_render`](../../src/pairing.odin#L1958) | Render a QR matrix as terminal cells with a quiet border. |
+| [`qr_terminal_destroy`](../../src/pairing.odin#L2014) | Release the allocated terminal rendering. |
+| [`qr_bits_write`](../../src/pairing.odin#L2018) | Write a fixed number of bits into the QR data stream. |
+| [`qr_count_raw_data_modules`](../../src/pairing.odin#L2025) | Calculate the number of raw data modules for a QR version. |
+| [`qr_data_codeword_count`](../../src/pairing.odin#L2039) | Calculate the available data codewords after error correction. |
+| [`qr_gf256_multiply`](../../src/pairing.odin#L2043) | Multiply two QR error-correction field elements. |
+| [`qr_interleave`](../../src/pairing.odin#L2054) | Generate error-correction codewords and interleave QR blocks. |
+| [`qr_set_function`](../../src/pairing.odin#L2110) | Set a QR module and mark it reserved for a function pattern. |
+| [`qr_draw_function_patterns`](../../src/pairing.odin#L2124) | Draw and reserve the fixed QR function patterns. |
+| [`qr_write_format_bits`](../../src/pairing.odin#L2195) | Write the mask and error-correction format bits to the matrix. |
+| [`qr_apply_data_mask`](../../src/pairing.odin#L2229) | Apply the selected mask to data modules. |
+| [`qr_penalty`](../../src/pairing.odin#L2267) | Score a QR matrix for visual patterns penalized by the specification. |
+| [`qr_history_add`](../../src/pairing.odin#L2338) | Shift a new run length into the QR pattern history. |
+| [`qr_history_patterns`](../../src/pairing.odin#L2351) | Count finder-like sequences in the recent runs. |
+| [`web_version_discover`](../../src/pairing.odin#L2408) | Fetch WhatsApp Web version metadata and select a usable revision. |
+| [`web_version_revision`](../../src/pairing.odin#L2477) | Extract the client revision from the WhatsApp Web service worker. |
+| [`match_client_revision_key_at`](../../src/pairing.odin#L2521) | Recognize a revision field at a position in plain or escaped text. |
+| [`parse_client_revision_digits`](../../src/pairing.odin#L2552) | Parse an unsigned revision following the field. |
+| [`revision_space`](../../src/pairing.odin#L2620) | Recognize whitespace around a revision value. |
+| [`web_version_parse`](../../src/pairing.odin#L2624) | Parse a dotted WhatsApp Web version into numeric components. |
+| [`version_fetch_http`](../../src/pairing.odin#L2670) | Fetch version metadata over HTTP with the client headers. |
 
 <a id="file-src-buttons-odin"></a>
 
@@ -961,13 +961,13 @@ Application loops can call `socket_read` or its alias `socket_receive`. Both ret
 
 | Function | Behavior |
 |---|---|
-| [`socket_identity_change_jid`](../../src/socket.odin#L154) | Return the device or number JID an identity change names. |
-| [`socket_message_destroy`](../../src/socket.odin#L174) | Release all allocations owned by a received socket message. |
-| [`socket_connect`](../../src/socket.odin#L251) | Validate settings, open the WebSocket and start the WhatsApp session. |
-| [`socket_client_init`](../../src/socket.odin#L306) | Initialize the Noise client on the socket's existing transport. |
-| [`socket_websocket_dial`](../../src/socket.odin#L329) | Dial the configured WhatsApp WebSocket and retain it on the socket. |
-| [`socket_connect_validate`](../../src/socket.odin#L339) | Validate credentials and stores before opening the connection. |
-| [`socket_connect_settings`](../../src/socket.odin#L375) | Fill in socket defaults and validate the pairing configuration. |
+| [`socket_identity_change_jid`](../../src/socket.odin#L155) | Return the device or number JID an identity change names. |
+| [`socket_message_destroy`](../../src/socket.odin#L175) | Release all allocations owned by a received socket message. |
+| [`socket_connect`](../../src/socket.odin#L252) | Validate settings, open the WebSocket and start the WhatsApp session. |
+| [`socket_client_init`](../../src/socket.odin#L307) | Initialize the Noise client on the socket's existing transport. |
+| [`socket_websocket_dial`](../../src/socket.odin#L330) | Dial the configured WhatsApp WebSocket and retain it on the socket. |
+| [`socket_connect_validate`](../../src/socket.odin#L340) | Validate credentials and stores before opening the connection. |
+| [`socket_connect_settings`](../../src/socket.odin#L376) | Fill in socket defaults and validate the pairing configuration. |
 | [`socket_close`](../../src/socket.odin#L419) | Close the session and release pending messages and transport resources. |
 | [`socket_tick`](../../src/socket.odin#L475) | Advance timers, retry work and maintenance for an open socket. |
 | [`socket_receive_wire`](../../src/socket.odin#L552) | Receive the next network event under a temporary read deadline while synchronous waiters retain queued messages. |

@@ -21,7 +21,7 @@ Message_Connection :: struct {
 		Failed,
 		Closed,
 	},
-	max_message_size:              int,
+	max_message_bytes:              int,
 	read_deadline, write_deadline: time.Time,
 	data:                          rawptr,
 	read:                          proc(
@@ -29,7 +29,7 @@ Message_Connection :: struct {
 		dst: []u8,
 		deadline: time.Time,
 	) -> (
-		surf.WebSocket_Message_Kind,
+		async.WS_Message_Kind,
 		int,
 		surf.WebSocket_Error,
 	),
@@ -90,11 +90,11 @@ transport_runtime_acquire :: proc(
 }
 
 transport_runtime_error :: proc(err: async.Runtime_Error) -> surf.WebSocket_Error {
-	if cause, ok := err.(mem.Allocator_Error); ok {
-		return {kind = .Allocation_Failed, allocation = cause}
+	if _, allocation := err.(mem.Allocator_Error); allocation {
+		return {kind = .Allocation_Failed, cause = async.error_from_runtime(err)}
 	}
 
-	return {kind = .IO_Failed}
+	return {kind = .IO_Failed, cause = async.error_from_runtime(err)}
 }
 
 transport_runtime_release :: proc(owner: ^Transport_Runtime) {
@@ -131,8 +131,8 @@ message_connection_open :: proc(
 ) -> surf.WebSocket_Error {
 	if conn == nil ||
 	   conn.phase != .Uninitialized ||
-	   config.max_message_size <= 0 ||
-	   config.max_message_size > async.WS_MAX_MESSAGE_BYTES ||
+	   config.max_message_bytes <= 0 ||
+	   config.max_message_bytes > async.WS_MAX_MESSAGE_BYTES ||
 	   config.host == "" || strings.contains_any(config.host, "/?#@") ||
 	   config.port < 0 || config.port > 65535 || (config.target != "" && config.target[0] != '/') {
 		return {kind = .Invalid_Config}
@@ -147,7 +147,7 @@ message_connection_open :: proc(
 		free(state, allocator)
 	}
 
-	state.input, ae = make([]u8, config.max_message_size, allocator)
+	state.input, ae = make([]u8, config.max_message_bytes, allocator)
 	if ae != nil {
 		return {kind = .Allocation_Failed}
 	}
@@ -186,12 +186,12 @@ message_connection_open :: proc(
 	defer delete(url)
 
 	settings := config.options
-	if settings.max_frame_payload == 0 {
-		settings.max_frame_payload = settings.max_message_size
+	if settings.max_frame_bytes == 0 {
+		settings.max_frame_bytes = settings.max_message_bytes
 	}
 
-	if settings.max_queued_bytes == 0 {
-		settings.max_queued_bytes = settings.max_message_size
+	if settings.max_output_bytes == 0 {
+		settings.max_output_bytes = settings.max_message_bytes
 	}
 
 	client_config := surf.Client_Config {
@@ -227,7 +227,7 @@ message_connection_open :: proc(
 	conn^ = {
 		phase            = .Open,
 		transport        = transport,
-		max_message_size = config.max_message_size,
+		max_message_bytes = config.max_message_bytes,
 		data             = state,
 		read             = surf_message_read,
 		write            = surf_message_write,
@@ -272,9 +272,9 @@ message_submit_error :: proc(error: surf.Client_Error) -> surf.WebSocket_Error {
 	#partial switch error.kind {
 	case .None: return {}
 	case .Invalid_Config: return {kind = .Invalid_Config}
-	case .Allocation_Failed: return {kind = .Allocation_Failed, allocation = error.allocation}
+	case .Allocation_Failed: return {kind = .Allocation_Failed, cause = error.cause}
 	case .Closed, .Invalid_Handle: return {kind = .Closed}
-	case: return {kind = .IO_Failed, network = error.network}
+	case: return {kind = .IO_Failed, cause = error.cause}
 	}
 }
 
@@ -417,7 +417,7 @@ surf_message_read :: proc(
 	dst: []u8,
 	deadline: time.Time,
 ) -> (
-	surf.WebSocket_Message_Kind,
+	async.WS_Message_Kind,
 	int,
 	surf.WebSocket_Error,
 ) {

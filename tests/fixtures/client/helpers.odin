@@ -8,6 +8,7 @@ import "core:os"
 import "core:sync"
 import "core:testing"
 import "core:time"
+import "shared:async"
 import "shared:surf"
 import ws "shared:async/websocket"
 import wa "shared:whatsapp"
@@ -24,7 +25,7 @@ SEND_IMAGE_PLAINTEXT :: "synthetic PNG image bytes"
 Download_State :: struct {
 	url_storage:    [wa.MAX_MEDIA_URL_SIZE]u8,
 	encrypted:      []u8,
-	status:         int,
+	status:         async.HTTP_Status,
 	calls:          int,
 	url:            string,
 	redirects_seen: int,
@@ -43,11 +44,11 @@ download_http :: proc(
 	state.url = string(state.url_storage[:n])
 	state.redirects_seen = config.max_redirects
 
-	if state.status != 0 {
+	if state.status != .None {
 		return {status = state.status}, {}
 	}
 
-	return {status = 200, body = state.encrypted}, {}
+	return {status = .OK, body = state.encrypted}, {}
 }
 
 Http_Marker :: struct {
@@ -70,12 +71,12 @@ http_marker_execute :: proc(
 	sync.atomic_store(&marker.completed, true)
 
 	if marker.fail {
-		return {}, {kind = .Deadline_Failed}
+		return {}, {cause = async.Error(async.General_Error.Deadline_Exceeded)}
 	}
 
 	body := "finished"
 
-	return {status = 200, body = transmute([]u8)body}, {}
+	return {status = .OK, body = transmute([]u8)body}, {}
 }
 
 http_marker_request :: proc(marker: ^Http_Marker) -> surf.Request {
@@ -236,13 +237,13 @@ send_id_http :: proc(
 	surf.HTTP_Error,
 ) {
 	send_id_http_calls += 1
-	return {}, {kind = .IO_Failed}
+	return {}, {cause = wa.MEDIA_IO_FAILURE}
 }
 
 send_id_wire_connect :: proc(socket: ^wa.Socket, wire: ^Send_Id_Wire) {
 	socket.websocket = {
 		phase = .Open,
-		max_message_size = 4096,
+		max_message_bytes = 4096,
 		data = wire, write = wire_frames.writer(send_id_wire_write), read = wire_frames.reader(send_id_wire_read), close = send_id_wire_close,
 	}
 

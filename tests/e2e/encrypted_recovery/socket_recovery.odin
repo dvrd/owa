@@ -206,7 +206,7 @@ socket_recovery_attach :: proc(f: ^Fixture, directory, stage: string, replay := 
 
 	peer.socket.websocket = {
 		phase = .Open,
-		max_message_size = 8192,
+		max_message_bytes = 8192,
 		data = peer,
 		read = wire_frames.reader(socket_recovery_read),
 		write = wire_frames.writer(socket_recovery_write),

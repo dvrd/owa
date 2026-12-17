@@ -181,7 +181,7 @@ frame_transport_init :: proc(
 		return {kind = .Already_Initialized, frame = .None}
 	}
 
-	if conn == nil || conn.phase != .Open || conn.max_message_size <= 0 || conn.read == nil || conn.write == nil {
+	if conn == nil || conn.phase != .Open || conn.max_message_bytes <= 0 || conn.read == nil || conn.write == nil {
 		return {kind = .Invalid_Connection, frame = .None}
 	}
 
@@ -221,7 +221,7 @@ frame_transport_send :: proc(state: ^Frame_Transport, payload: []u8) -> Frame_Tr
 
 	wire_size := intro_size + FRAME_HEADER_SIZE + len(payload)
 
-	if wire_size > state.connection.max_message_size {
+	if wire_size > state.connection.max_message_bytes {
 		return {
 			kind = .WebSocket_Message_Oversized,
 			websocket = {kind = .Message_Oversized},
@@ -412,7 +412,7 @@ frame_transport_validate :: proc(state: ^Frame_Transport) -> Frame_Transport_Err
 
 frame_transport_next_message :: proc(state: ^Frame_Transport) -> Frame_Transport_Error {
 	if len(state.ws_message) == 0 {
-		if e := resize(&state.ws_message, state.connection.max_message_size); e != nil {
+		if e := resize(&state.ws_message, state.connection.max_message_bytes); e != nil {
 			return frame_transport_fail(state, {kind = .Allocation_Failed, allocation = e})
 		}
 	}

@@ -6,9 +6,11 @@ import "core:encoding/hex"
 import "core:mem"
 import "core:strings"
 import "core:sync"
+import "core:net"
 import "core:testing"
 import "core:time"
 import test_fixtures "../fixtures/client"
+import "shared:async"
 import "shared:surf"
 import wa "shared:whatsapp"
 
@@ -31,10 +33,10 @@ media_deadline_test_execute :: proc(
 	state.calls += 1
 	if state.uncertain_first {
 		if state.calls == 1 {
-			return {}, {kind = .IO_Failed, write_effect = .Unknown}
+			return {}, {cause = wa.MEDIA_IO_FAILURE, write_effect = .Unknown}
 		}
 
-		return {}, {kind = .Dial_Failed, write_effect = .Not_Sent}
+		return {}, {cause = async.Error(net.Dial_Error.Refused), write_effect = .Not_Sent}
 	}
 
 	if state.fail_first_only {
@@ -43,18 +45,18 @@ media_deadline_test_execute :: proc(
 		if state.calls == 1 {
 			state.previous_timeout = config.timeout
 			time.sleep(10 * time.Millisecond)
-			return {status = 503}, {}
+			return {status = .Service_Unavailable}, {}
 		}
 
 		testing.expect(state.t, config.timeout < state.previous_timeout)
 		body: string = `{"url":"https://mmg.whatsapp.net/media","direct_path":"/media"}`
-		return {status = 200, body = transmute([]u8)body}, {}
+		return {status = .OK, body = transmute([]u8)body}, {}
 	}
 
 	testing.expect(state.t, config.timeout > 0 && config.timeout <= 20 * time.Millisecond)
 	// An executor may return after its budget. Never start another host then.
 	time.sleep(40 * time.Millisecond)
-	return {}, {kind = .Deadline_Failed}
+	return {}, {cause = async.Error(async.General_Error.Deadline_Exceeded)}
 }
 
 @(test)
@@ -86,7 +88,7 @@ media_upload_later_dial_failure_preserves_earlier_unknown_effect :: proc(t: ^tes
 	)
 	testing.expect_value(t, state.calls, 2)
 	testing.expect_value(t, error.kind, .HTTP_Failed)
-	testing.expect_value(t, error.http.kind, .Dial_Failed)
+	testing.expect_value(t, surf.error_cause(error.http), async.Error(net.Dial_Error.Refused))
 	testing.expect_value(t, error.http.write_effect, .Unknown)
 }
 
@@ -117,7 +119,7 @@ media_upload_does_not_restart_budget_on_host_fallback :: proc(t: ^testing.T) {
 		execute = media_deadline_test_execute,
 	)
 	testing.expect_value(t, error.kind, .HTTP_Failed)
-	testing.expect_value(t, error.http.kind, .Deadline_Failed)
+	testing.expect_value(t, surf.error_cause(error.http), async.Error(async.General_Error.Deadline_Exceeded))
 	testing.expect_value(t, error.http.write_effect, .Unknown)
 	testing.expect_value(t, state.calls, 1)
 }
@@ -170,7 +172,7 @@ media_retry_test_http :: proc(
 	state.calls += 1
 	testing.expect_value(state.t, request.url, "https://mmg.whatsapp.net/new.enc")
 	testing.expect_value(state.t, config.max_redirects, 0)
-	return {status = 410}, {}
+	return {status = .Gone}, {}
 }
 
 media_retry_test_write :: proc(data: rawptr, src: []u8) -> (int, surf.WebSocket_Error) {
@@ -195,7 +197,7 @@ media_retry_test_socket :: proc(t: ^testing.T, socket: ^wa.Socket, auth: ^wa.Aut
 	socket.config.http_execute = media_retry_test_http
 	socket.websocket = {
 		phase = .Open,
-		max_message_size = 4096,
+		max_message_bytes = 4096,
 		read = wire_frames.reader(media_retry_test_read), write = wire_frames.writer(media_retry_test_write), close = media_retry_test_close,
 	}
 
@@ -302,7 +304,7 @@ media_retry_preserves_caller_routing_metadata :: proc(t: ^testing.T) {
 
 	testing.expect_value(t, error.kind, .Media_Failed)
 	testing.expect_value(t, error.media.kind, .HTTP_Status)
-	testing.expect_value(t, error.media.status, 410)
+	testing.expect_value(t, error.media.status, .Gone)
 	testing.expect_value(t, state.calls, 1)
 	testing.expect(t, state.writes > 0)
 	testing.expect_value(t, media.url, original.url)
@@ -316,7 +318,7 @@ media_retry_preserves_caller_routing_metadata :: proc(t: ^testing.T) {
 	append(&socket.pending_media_retry, media_retry_test_notification(t, ciphertext, nonce[:], direct = true))
 	_, dm_error := wa.socket_media_download_recover(&socket, &message, &media, nil, {})
 
-	testing.expect(t, dm_error.kind == .Media_Failed && dm_error.media.status == 410)
+	testing.expect(t, dm_error.kind == .Media_Failed && dm_error.media.status == .Gone)
 	testing.expect_value(t, state.calls, 2)
 	testing.expect_value(t, len(socket.pending_media_retry), 0)
 	message.from_me = true
@@ -324,7 +326,7 @@ media_retry_preserves_caller_routing_metadata :: proc(t: ^testing.T) {
 	append(&socket.pending_media_retry, media_retry_test_notification(t, ciphertext, nonce[:], direct = true, own = true))
 	_, echo_error := wa.socket_media_download_recover(&socket, &message, &media, nil, {})
 
-	testing.expect(t, echo_error.kind == .Media_Failed && echo_error.media.status == 410)
+	testing.expect(t, echo_error.kind == .Media_Failed && echo_error.media.status == .Gone)
 	testing.expect_value(t, state.calls, 3)
 
 }
@@ -768,14 +770,14 @@ download_media_surfaces_http_status_without_retrying_other_codes :: proc(t: ^tes
 
 	download_fixture_init(fixture, test_fixtures.SEND_IMAGE_PLAINTEXT)
 	context.user_ptr = &fixture.state
-	fixture.state.status = 503
+	fixture.state.status = .Service_Unavailable
 	destination: [128]u8
 
 	_, error := wa.socket_download_media(&fixture.socket, &fixture.message, destination[:])
 
 	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.Media_Failed)
 	testing.expect_value(t, error.media.kind, wa.Media_Error_Kind.HTTP_Status)
-	testing.expect_value(t, error.media.status, 503)
+	testing.expect_value(t, error.media.status, .Service_Unavailable)
 	testing.expect_value(t, fixture.state.calls, 1)
 }
 
@@ -801,7 +803,7 @@ download_media_runs_offline_backlog_while_provisioning :: proc(t: ^testing.T) {
 	testing.expect_value(t, fixture.socket.phase, wa.Socket_Phase.Provisioning)
 	testing.expect_value(t, fixture.socket.sequence, u64(0))
 
-	fixture.state.status = 404
+	fixture.state.status = .Not_Found
 	for &b in destination {
 		b = 0x55
 	}

@@ -243,12 +243,12 @@
 
 | Function | Behavior |
 |---|---|
-| [`send_image_encrypts_uploads_and_delivers_to_every_device`](../../tests/e2e/client/media_test.odin#L12) | Send a group image and decrypt it at every synthetic recipient. |
-| [`send_image_upload_rejection_sends_no_message`](../../tests/e2e/client/media_test.odin#L68) | Reject the upload and verify that no message stanza is sent. |
-| [`send_image_failed_write_keeps_the_durable_outbound_message`](../../tests/e2e/client/media_test.odin#L86) | Fail the final image write and reopen the persisted outbound intent. |
-| [`send_reaction_delivers_checkmark_by_default_and_custom_text`](../../tests/e2e/client/media_test.odin#L111) | Send the default checkmark and a custom reaction through the group path. |
-| [`http_execute_runs_off_thread_while_the_socket_keeps_serving_the_connection`](../../tests/e2e/client/media_test.odin#L154) | Check that an HTTP job runs on a worker while the socket continues servicing events. |
-| [`http_execute_reports_executor_failure_as_media_http_failure`](../../tests/e2e/client/media_test.odin#L189) | Map an HTTP executor failure into the socket media error. |
+| [`send_image_encrypts_uploads_and_delivers_to_every_device`](../../tests/e2e/client/media_test.odin#L13) | Send a group image and decrypt it at every synthetic recipient. |
+| [`send_image_upload_rejection_sends_no_message`](../../tests/e2e/client/media_test.odin#L69) | Reject the upload and verify that no message stanza is sent. |
+| [`send_image_failed_write_keeps_the_durable_outbound_message`](../../tests/e2e/client/media_test.odin#L87) | Fail the final image write and reopen the persisted outbound intent. |
+| [`send_reaction_delivers_checkmark_by_default_and_custom_text`](../../tests/e2e/client/media_test.odin#L112) | Send the default checkmark and a custom reaction through the group path. |
+| [`http_execute_runs_off_thread_while_the_socket_keeps_serving_the_connection`](../../tests/e2e/client/media_test.odin#L155) | Check that an HTTP job runs on a worker while the socket continues servicing events. |
+| [`http_execute_reports_executor_failure_as_media_http_failure`](../../tests/e2e/client/media_test.odin#L190) | Map an HTTP executor failure into the socket media error. |
 
 <a id="file-tests-e2e-client-receive-test-odin"></a>
 
@@ -290,29 +290,29 @@
 
 | Function | Behavior |
 |---|---|
-| [`send_peer_private`](../../tests/e2e/client/send_peer.odin#L56) | Generate deterministic private-key material for a peer. |
-| [`send_peer_local`](../../tests/e2e/client/send_peer.odin#L69) | Construct a peer’s local Signal identity and prekeys. |
-| [`send_peer_bundle`](../../tests/e2e/client/send_peer.odin#L81) | Build and sign a remote prekey bundle. |
-| [`send_peer_noise_key`](../../tests/e2e/client/send_peer.odin#L102) | Construct deterministic transport-key bytes. |
-| [`send_peer_server_frame`](../../tests/e2e/client/send_peer.odin#L112) | Encode the peer’s binary WebSocket frame. |
-| [`send_peer_read`](../../tests/e2e/client/send_peer.odin#L130) | Serve queued peer data through the test transport. |
-| [`send_peer_close`](../../tests/e2e/client/send_peer.odin#L152) | Close the simulated peer connection. |
+| [`send_peer_private`](../../tests/e2e/client/send_peer.odin#L58) | Generate deterministic private-key material for a peer. |
+| [`send_peer_local`](../../tests/e2e/client/send_peer.odin#L71) | Construct a peer’s local Signal identity and prekeys. |
+| [`send_peer_bundle`](../../tests/e2e/client/send_peer.odin#L83) | Build and sign a remote prekey bundle. |
+| [`send_peer_noise_key`](../../tests/e2e/client/send_peer.odin#L104) | Construct deterministic transport-key bytes. |
+| [`send_peer_server_frame`](../../tests/e2e/client/send_peer.odin#L114) | Encode the peer’s binary WebSocket frame. |
+| [`send_peer_read`](../../tests/e2e/client/send_peer.odin#L132) | Serve queued peer data through the test transport. |
+| [`send_peer_close`](../../tests/e2e/client/send_peer.odin#L154) | Close the simulated peer connection. |
 | [`send_peer_deadline`](../../tests/e2e/client/send_peer.odin#L149) | Handle a stream deadline in the fixture. |
-| [`send_peer_enqueue`](../../tests/e2e/client/send_peer.odin#L156) | Queue an encrypted peer reply. |
-| [`send_peer_device_node`](../../tests/e2e/client/send_peer.odin#L183) | Build a device child for a discovery result. |
-| [`send_peer_user_node`](../../tests/e2e/client/send_peer.odin#L190) | Build a user node with its device list. |
-| [`send_peer_participant_node`](../../tests/e2e/client/send_peer.odin#L203) | Build a participant node for the group metadata response. |
-| [`send_peer_iq`](../../tests/e2e/client/send_peer.odin#L210) | Create the peer’s IQ response envelope. |
-| [`send_peer_device_index`](../../tests/e2e/client/send_peer.odin#L307) | Locate the fixture device matching an address. |
-| [`send_peer_keys`](../../tests/e2e/client/send_peer.odin#L315) | Build a key bundle response for the requested devices. |
-| [`send_peer_unpad`](../../tests/e2e/client/send_peer.odin#L362) | Remove test message padding before verification. |
-| [`send_peer_message`](../../tests/e2e/client/send_peer.odin#L385) | Decrypt and inspect the group message at the receiving peer. |
-| [`send_peer_write`](../../tests/e2e/client/send_peer.odin#L527) | Decode and route the client’s writes through the simulated server. |
-| [`send_peer_http`](../../tests/e2e/client/send_peer.odin#L596) | Handle fixture media HTTP requests. |
-| [`send_peer_new`](../../tests/e2e/client/send_peer.odin#L623) | Create the peer and its socket, devices and stores. |
-| [`send_peer_destroy`](../../tests/e2e/client/send_peer.odin#L688) | Close the socket and release fixture secrets and files. |
-| [`send_peer_use_pipe`](../../tests/e2e/client/send_peer.odin#L722) | Attach an operating-system pipe for polling behavior. |
-| [`send_peer_announce`](../../tests/e2e/client/send_peer.odin#L727) | Signal availability of test peer data. |
+| [`send_peer_enqueue`](../../tests/e2e/client/send_peer.odin#L158) | Queue an encrypted peer reply. |
+| [`send_peer_device_node`](../../tests/e2e/client/send_peer.odin#L185) | Build a device child for a discovery result. |
+| [`send_peer_user_node`](../../tests/e2e/client/send_peer.odin#L192) | Build a user node with its device list. |
+| [`send_peer_participant_node`](../../tests/e2e/client/send_peer.odin#L205) | Build a participant node for the group metadata response. |
+| [`send_peer_iq`](../../tests/e2e/client/send_peer.odin#L212) | Create the peer’s IQ response envelope. |
+| [`send_peer_device_index`](../../tests/e2e/client/send_peer.odin#L309) | Locate the fixture device matching an address. |
+| [`send_peer_keys`](../../tests/e2e/client/send_peer.odin#L317) | Build a key bundle response for the requested devices. |
+| [`send_peer_unpad`](../../tests/e2e/client/send_peer.odin#L364) | Remove test message padding before verification. |
+| [`send_peer_message`](../../tests/e2e/client/send_peer.odin#L387) | Decrypt and inspect the group message at the receiving peer. |
+| [`send_peer_write`](../../tests/e2e/client/send_peer.odin#L529) | Decode and route the client’s writes through the simulated server. |
+| [`send_peer_http`](../../tests/e2e/client/send_peer.odin#L598) | Handle fixture media HTTP requests. |
+| [`send_peer_new`](../../tests/e2e/client/send_peer.odin#L625) | Create the peer and its socket, devices and stores. |
+| [`send_peer_destroy`](../../tests/e2e/client/send_peer.odin#L690) | Close the socket and release fixture secrets and files. |
+| [`send_peer_use_pipe`](../../tests/e2e/client/send_peer.odin#L724) | Attach an operating-system pipe for polling behavior. |
+| [`send_peer_announce`](../../tests/e2e/client/send_peer.odin#L729) | Signal availability of test peer data. |
 
 <a id="file-tests-e2e-client-send-test-odin"></a>
 
@@ -333,21 +333,21 @@
 
 | Function | Behavior |
 |---|---|
-| [`socket_cert_test_read`](../../tests/e2e/client/socket_test.odin#L28) | Serve the fixed handshake transcript in small reads. |
-| [`socket_cert_test_write`](../../tests/e2e/client/socket_test.odin#L41) | Capture partial writes from the handshake under test. |
-| [`socket_cert_test_close`](../../tests/e2e/client/socket_test.odin#L50) | Count transport closure after handshake success or failure. |
-| [`socket_cert_test_verify`](../../tests/e2e/client/socket_test.odin#L57) | Inspect the decrypted certificate and return the configured decision. |
-| [`socket_cert_test_init`](../../tests/e2e/client/socket_test.odin#L69) | Initialize the test socket with a verifier and deterministic handshake keys. |
-| [`socket_cert_test_frames`](../../tests/e2e/client/socket_test.odin#L105) | Count complete WebSocket frames in the captured output. |
-| [`socket_cert_test_case`](../../tests/e2e/client/socket_test.odin#L123) | Run a handshake with the chosen verifier and check its result and side effects. |
-| [`socket_certificate_handshake_uses_custom_verifier_result`](../../tests/e2e/client/socket_test.odin#L176) | Supply accepting and rejecting callbacks and check handshake success, failure and frame counts. |
-| [`socket_certificate_nil_default_rejects_synthetic_issuer_only_chain`](../../tests/e2e/client/socket_test.odin#L182) | Leave the callback unset and verify that the default rejects the fixture’s missing leaf. |
+| [`socket_cert_test_read`](../../tests/e2e/client/socket_test.odin#L29) | Serve the fixed handshake transcript in small reads. |
+| [`socket_cert_test_write`](../../tests/e2e/client/socket_test.odin#L42) | Capture partial writes from the handshake under test. |
+| [`socket_cert_test_close`](../../tests/e2e/client/socket_test.odin#L51) | Count transport closure after handshake success or failure. |
+| [`socket_cert_test_verify`](../../tests/e2e/client/socket_test.odin#L58) | Inspect the decrypted certificate and return the configured decision. |
+| [`socket_cert_test_init`](../../tests/e2e/client/socket_test.odin#L70) | Initialize the test socket with a verifier and deterministic handshake keys. |
+| [`socket_cert_test_frames`](../../tests/e2e/client/socket_test.odin#L106) | Count complete WebSocket frames in the captured output. |
+| [`socket_cert_test_case`](../../tests/e2e/client/socket_test.odin#L124) | Run a handshake with the chosen verifier and check its result and side effects. |
+| [`socket_certificate_handshake_uses_custom_verifier_result`](../../tests/e2e/client/socket_test.odin#L177) | Supply accepting and rejecting callbacks and check handshake success, failure and frame counts. |
+| [`socket_certificate_nil_default_rejects_synthetic_issuer_only_chain`](../../tests/e2e/client/socket_test.odin#L183) | Leave the callback unset and verify that the default rejects the fixture’s missing leaf. |
 
 <a id="file-tests-e2e-encrypted-recovery-compatibility-odin"></a>
-| [`offline_written`](../../tests/e2e/client/socket_test.odin#L362) | Decode the only stanza written since the wire was cleared and report its offline batch count. |
-| [`socket_offline_catchup_requests_batches_until_end_marker`](../../tests/e2e/client/socket_test.odin#L386) | Request batches after the preview, after a full batch and after a quiet partial batch, and stop at the end marker. |
-| [`socket_encrypt_count_notification_uploads_prekeys_at_any_count`](../../tests/e2e/client/socket_test.odin#L457) | Send encrypt notifications with low and high counts and check that each starts a prekey upload. |
-| [`socket_encrypt_count_notification_skips_refill_when_store_full`](../../tests/e2e/client/socket_test.odin#L494) | Fill the prekey store, send a count notification and check that the refill is skipped with the connection open. |
+| [`offline_written`](../../tests/e2e/client/socket_test.odin#L363) | Decode the only stanza written since the wire was cleared and report its offline batch count. |
+| [`socket_offline_catchup_requests_batches_until_end_marker`](../../tests/e2e/client/socket_test.odin#L387) | Request batches after the preview, after a full batch and after a quiet partial batch, and stop at the end marker. |
+| [`socket_encrypt_count_notification_uploads_prekeys_at_any_count`](../../tests/e2e/client/socket_test.odin#L458) | Send encrypt notifications with low and high counts and check that each starts a prekey upload. |
+| [`socket_encrypt_count_notification_skips_refill_when_store_full`](../../tests/e2e/client/socket_test.odin#L495) | Fill the prekey store, send a count notification and check that the refill is skipped with the connection open. |
 
 ## tests/e2e/encrypted_recovery/compatibility.odin
 
@@ -592,24 +592,24 @@
 
 | Function | Behavior |
 |---|---|
-| [`codec_api_hex`](../../tests/fixtures/client/helpers.odin#L15) | Decode a hexadecimal input for the public codec test. |
-| [`download_http`](../../tests/fixtures/client/helpers.odin#L33) | Serve the configured HTTP download response. |
-| [`http_marker_execute`](../../tests/fixtures/client/helpers.odin#L59) | Record which thread ran an HTTP operation and return the marker result. |
-| [`http_marker_request`](../../tests/fixtures/client/helpers.odin#L81) | Construct a synthetic HTTP request carrying the marker. |
-| [`ack_routing_node`](../../tests/fixtures/client/helpers.odin#L91) | Build a synthetic incoming receipt or call node. |
-| [`ack_routing_unchanged`](../../tests/fixtures/client/helpers.odin#L104) | Assert that the scenario left durable chat state intact. |
-| [`negative_ack_fixture`](../../tests/fixtures/client/helpers.odin#L123) | Create a test socket and durable state for negative acknowledgements. |
-| [`negative_ack_destroy`](../../tests/fixtures/client/helpers.odin#L148) | Release the negative-ack fixture and its temporary files. |
-| [`negative_ack_disk`](../../tests/fixtures/client/helpers.odin#L156) | Read the persisted state bytes for later comparison. |
-| [`negative_ack_unchanged`](../../tests/fixtures/client/helpers.odin#L163) | Check that the failing operation preserved memory and disk state. |
-| [`send_id_fixture`](../../tests/fixtures/client/helpers.odin#L191) | Create a durable outbound intent with a stable message ID. |
-| [`send_id_fixture_destroy`](../../tests/fixtures/client/helpers.odin#L215) | Release the send-ID fixture and temporary state. |
-| [`send_id_http`](../../tests/fixtures/client/helpers.odin#L231) | Count attempted HTTP work and simulate an I/O failure. |
-| [`send_id_wire_connect`](../../tests/fixtures/client/helpers.odin#L242) | Attach a framed transport for capturing a replayed packet. |
-| [`send_id_wire_write`](../../tests/fixtures/client/helpers.odin#L262) | Capture bytes written during send or replay. |
-| [`send_id_wire_read`](../../tests/fixtures/client/helpers.odin#L270) | Return EOF from the simulated transport. |
-| [`send_id_wire_close`](../../tests/fixtures/client/helpers.odin#L274) | Close the captured-wire transport. |
-| [`send_id_wire_plain`](../../tests/fixtures/client/helpers.odin#L278) | Unmask and decrypt a captured frame to recover its inner payload. |
+| [`codec_api_hex`](../../tests/fixtures/client/helpers.odin#L16) | Decode a hexadecimal input for the public codec test. |
+| [`download_http`](../../tests/fixtures/client/helpers.odin#L34) | Serve the configured HTTP download response. |
+| [`http_marker_execute`](../../tests/fixtures/client/helpers.odin#L60) | Record which thread ran an HTTP operation and return the marker result. |
+| [`http_marker_request`](../../tests/fixtures/client/helpers.odin#L82) | Construct a synthetic HTTP request carrying the marker. |
+| [`ack_routing_node`](../../tests/fixtures/client/helpers.odin#L92) | Build a synthetic incoming receipt or call node. |
+| [`ack_routing_unchanged`](../../tests/fixtures/client/helpers.odin#L105) | Assert that the scenario left durable chat state intact. |
+| [`negative_ack_fixture`](../../tests/fixtures/client/helpers.odin#L124) | Create a test socket and durable state for negative acknowledgements. |
+| [`negative_ack_destroy`](../../tests/fixtures/client/helpers.odin#L149) | Release the negative-ack fixture and its temporary files. |
+| [`negative_ack_disk`](../../tests/fixtures/client/helpers.odin#L157) | Read the persisted state bytes for later comparison. |
+| [`negative_ack_unchanged`](../../tests/fixtures/client/helpers.odin#L164) | Check that the failing operation preserved memory and disk state. |
+| [`send_id_fixture`](../../tests/fixtures/client/helpers.odin#L192) | Create a durable outbound intent with a stable message ID. |
+| [`send_id_fixture_destroy`](../../tests/fixtures/client/helpers.odin#L216) | Release the send-ID fixture and temporary state. |
+| [`send_id_http`](../../tests/fixtures/client/helpers.odin#L232) | Count attempted HTTP work and simulate an I/O failure. |
+| [`send_id_wire_connect`](../../tests/fixtures/client/helpers.odin#L243) | Attach a framed transport for capturing a replayed packet. |
+| [`send_id_wire_write`](../../tests/fixtures/client/helpers.odin#L263) | Capture bytes written during send or replay. |
+| [`send_id_wire_read`](../../tests/fixtures/client/helpers.odin#L271) | Return EOF from the simulated transport. |
+| [`send_id_wire_close`](../../tests/fixtures/client/helpers.odin#L275) | Close the captured-wire transport. |
+| [`send_id_wire_plain`](../../tests/fixtures/client/helpers.odin#L279) | Unmask and decrypt a captured frame to recover its inner payload. |
 
 <a id="file-tests-fixtures-protocol-watch-helpers-odin"></a>
 
@@ -647,33 +647,33 @@
 
 | Function | Behavior |
 |---|---|
-| [`media_deadline_test_execute`](../../tests/unit/media_test.odin#L23) | Simulate an upload response and record the remaining HTTP budget. |
-| [`media_upload_later_dial_failure_preserves_earlier_unknown_effect`](../../tests/unit/media_test.odin#L61) | Keep the earlier uncertain upload outcome when a later host cannot be reached. |
-| [`media_upload_does_not_restart_budget_on_host_fallback`](../../tests/unit/media_test.odin#L94) | Verify that trying another media host shares the original deadline. |
-| [`media_upload_fallback_receives_only_remaining_budget`](../../tests/unit/media_test.odin#L126) | Measure the time budget delivered to the fallback upload host. |
-| [`media_retry_test_http`](../../tests/unit/media_test.odin#L162) | Simulate the HTTP exchange used by a media retry. |
-| [`media_retry_test_write`](../../tests/unit/media_test.odin#L176) | Capture encrypted writes made by the retrying socket. |
-| [`media_retry_test_read`](../../tests/unit/media_test.odin#L183) | Serve the queued peer response to the retrying socket. |
-| [`media_retry_test_close`](../../tests/unit/media_test.odin#L187) | Close the controlled media retry stream. |
-| [`media_retry_test_socket`](../../tests/unit/media_test.odin#L191) | Attach the retry fixture to a test socket. |
-| [`media_retry_test_notification`](../../tests/unit/media_test.odin#L214) | Construct the fixed encrypted media-retry notification. |
-| [`media_retry_preserves_caller_routing_metadata`](../../tests/unit/media_test.odin#L252) | Correlate media retry with the message routing supplied by its caller. |
-| [`writer_golden_media`](../../tests/unit/media_test.odin#L332) | Build the reference media message for writer comparisons. |
-| [`writer_media_encoders_match_retired_writer`](../../tests/unit/media_test.odin#L413) | Compare encoded media fields against stored reference bytes. |
-| [`codec_api_reaction_key`](../../tests/unit/media_test.odin#L521) | Construct the message key targeted by the reaction test. |
-| [`reaction_checkmark_encode_matches_reference_bytes_and_decodes_back`](../../tests/unit/media_test.odin#L535) | Match the checkmark reaction wire bytes and decode the result. |
-| [`reaction_checkmark_encode_validates_key_and_destination`](../../tests/unit/media_test.odin#L554) | Check invalid reaction keys and undersized output buffers. |
-| [`reaction_message_decode_rejects_malformed_and_ignores_other_messages`](../../tests/unit/media_test.odin#L579) | Reject malformed reaction data and distinguish other message types. |
-| [`send_image_rejects_bad_state_and_inputs_before_any_network_work`](../../tests/unit/media_test.odin#L615) | Reject invalid image parameters before network work starts. |
-| [`send_reaction_validates_state_key_and_text`](../../tests/unit/media_test.odin#L637) | Reject invalid reaction state, target or text. |
-| [`download_fixture_init`](../../tests/unit/media_test.odin#L682) | Construct encrypted file bytes and the associated media message. |
-| [`download_media_fetches_decrypts_and_verifies_over_the_cdn_path`](../../tests/unit/media_test.odin#L718) | Download encrypted media through its canonical CDN path and check recovered bytes. |
-| [`download_media_corrupt_ciphertext_fails_authentication_and_leaves_destination_untouched`](../../tests/unit/media_test.odin#L739) | Corrupt the downloaded ciphertext and verify authentication failure preserves the output. |
-| [`download_media_surfaces_http_status_without_retrying_other_codes`](../../tests/unit/media_test.odin#L765) | Check that an HTTP failure carries its status and only eligible codes enter retry. |
-| [`download_media_runs_offline_backlog_while_provisioning`](../../tests/unit/media_test.odin#L787) | Download offline-batch media received before activation completes. |
-| [`download_media_preflights_state_message_and_destination_before_network`](../../tests/unit/media_test.odin#L827) | Reject invalid input or output capacity before attempting an HTTP request. |
-| [`http_execute_requires_an_online_socket_and_never_runs_the_request_otherwise`](../../tests/unit/media_test.odin#L872) | Require an online socket before dispatching a generic HTTP job. |
-| [`download_private_voice_note_and_audio_attachment`](../../tests/unit/media_test.odin#L887) | Download both private audio variants using independent encrypted bytes and verify that a corrupt file leaves the destination untouched. |
+| [`media_deadline_test_execute`](../../tests/unit/media_test.odin#L25) | Simulate an upload response and record the remaining HTTP budget. |
+| [`media_upload_later_dial_failure_preserves_earlier_unknown_effect`](../../tests/unit/media_test.odin#L63) | Keep the earlier uncertain upload outcome when a later host cannot be reached. |
+| [`media_upload_does_not_restart_budget_on_host_fallback`](../../tests/unit/media_test.odin#L96) | Verify that trying another media host shares the original deadline. |
+| [`media_upload_fallback_receives_only_remaining_budget`](../../tests/unit/media_test.odin#L128) | Measure the time budget delivered to the fallback upload host. |
+| [`media_retry_test_http`](../../tests/unit/media_test.odin#L164) | Simulate the HTTP exchange used by a media retry. |
+| [`media_retry_test_write`](../../tests/unit/media_test.odin#L178) | Capture encrypted writes made by the retrying socket. |
+| [`media_retry_test_read`](../../tests/unit/media_test.odin#L185) | Serve the queued peer response to the retrying socket. |
+| [`media_retry_test_close`](../../tests/unit/media_test.odin#L189) | Close the controlled media retry stream. |
+| [`media_retry_test_socket`](../../tests/unit/media_test.odin#L193) | Attach the retry fixture to a test socket. |
+| [`media_retry_test_notification`](../../tests/unit/media_test.odin#L216) | Construct the fixed encrypted media-retry notification. |
+| [`media_retry_preserves_caller_routing_metadata`](../../tests/unit/media_test.odin#L254) | Correlate media retry with the message routing supplied by its caller. |
+| [`writer_golden_media`](../../tests/unit/media_test.odin#L334) | Build the reference media message for writer comparisons. |
+| [`writer_media_encoders_match_retired_writer`](../../tests/unit/media_test.odin#L415) | Compare encoded media fields against stored reference bytes. |
+| [`codec_api_reaction_key`](../../tests/unit/media_test.odin#L523) | Construct the message key targeted by the reaction test. |
+| [`reaction_checkmark_encode_matches_reference_bytes_and_decodes_back`](../../tests/unit/media_test.odin#L537) | Match the checkmark reaction wire bytes and decode the result. |
+| [`reaction_checkmark_encode_validates_key_and_destination`](../../tests/unit/media_test.odin#L556) | Check invalid reaction keys and undersized output buffers. |
+| [`reaction_message_decode_rejects_malformed_and_ignores_other_messages`](../../tests/unit/media_test.odin#L581) | Reject malformed reaction data and distinguish other message types. |
+| [`send_image_rejects_bad_state_and_inputs_before_any_network_work`](../../tests/unit/media_test.odin#L617) | Reject invalid image parameters before network work starts. |
+| [`send_reaction_validates_state_key_and_text`](../../tests/unit/media_test.odin#L639) | Reject invalid reaction state, target or text. |
+| [`download_fixture_init`](../../tests/unit/media_test.odin#L684) | Construct encrypted file bytes and the associated media message. |
+| [`download_media_fetches_decrypts_and_verifies_over_the_cdn_path`](../../tests/unit/media_test.odin#L720) | Download encrypted media through its canonical CDN path and check recovered bytes. |
+| [`download_media_corrupt_ciphertext_fails_authentication_and_leaves_destination_untouched`](../../tests/unit/media_test.odin#L741) | Corrupt the downloaded ciphertext and verify authentication failure preserves the output. |
+| [`download_media_surfaces_http_status_without_retrying_other_codes`](../../tests/unit/media_test.odin#L767) | Check that an HTTP failure carries its status and only eligible codes enter retry. |
+| [`download_media_runs_offline_backlog_while_provisioning`](../../tests/unit/media_test.odin#L789) | Download offline-batch media received before activation completes. |
+| [`download_media_preflights_state_message_and_destination_before_network`](../../tests/unit/media_test.odin#L829) | Reject invalid input or output capacity before attempting an HTTP request. |
+| [`http_execute_requires_an_online_socket_and_never_runs_the_request_otherwise`](../../tests/unit/media_test.odin#L874) | Require an online socket before dispatching a generic HTTP job. |
+| [`download_private_voice_note_and_audio_attachment`](../../tests/unit/media_test.odin#L889) | Download both private audio variants using independent encrypted bytes and verify that a corrupt file leaves the destination untouched. |
 
 <a id="file-tests-unit-pairing-test-odin"></a>
 
@@ -681,50 +681,50 @@
 
 | Function | Behavior |
 |---|---|
-| [`pairing_observer_receives_application_events`](../../tests/unit/pairing_test.odin#L14) | Check that an application pairing callback receives session events. |
+| [`pairing_observer_receives_application_events`](../../tests/unit/pairing_test.odin#L15) | Check that an application pairing callback receives session events. |
 | [`observer`](../../tests/unit/pairing_test.odin#L17) | Observe pairing events through the consumer callback signature. |
-| [`official_version_peer_get`](../../tests/unit/pairing_test.odin#L32) | Return a controlled HTTP response to the version-discovery client. |
-| [`official_version_discovery_does_not_use_third_party_feeds`](../../tests/unit/pairing_test.odin#L47) | Inspect discovery requests and require the official WhatsApp version endpoint. |
-| [`pairing_domain_field`](../../tests/unit/pairing_test.odin#L74) | Write a protobuf field into the signed identity fixture. |
-| [`pairing_domain_fixture`](../../tests/unit/pairing_test.odin#L80) | Construct a signed account/device fixture for the specified domains. |
-| [`pairing_domain_iq`](../../tests/unit/pairing_test.odin#L152) | Build the IQ node containing the pairing-success identity. |
-| [`pairing_domain_free`](../../tests/unit/pairing_test.odin#L156) | Free allocated pairing test data. |
-| [`pairing_domain_companion_verify`](../../tests/unit/pairing_test.odin#L161) | Check the companion signature from the encoded reply. |
-| [`pairing_current_domains_follow_signed_device_type_independent_of_wrapper`](../../tests/unit/pairing_test.odin#L176) | Choose the signature domain from signed device details across wrapper variants. |
-| [`pairing_domain_legacy_account`](../../tests/unit/pairing_test.odin#L198) | Build an account in the older persisted format. |
-| [`pairing_current_rejects_wrong_domains_unknown_types_and_tampered_identity`](../../tests/unit/pairing_test.odin#L230) | Reject mismatched domains, unsupported device types and identity tampering. |
-| [`pairing_current_persisted_identity_rejects_tampering_and_legacy_companion_domain`](../../tests/unit/pairing_test.odin#L284) | Reject altered persisted identity and an incorrect companion signing domain. |
-| [`linked_device_qr_matches_observed_url_and_companion_field`](../../tests/unit/pairing_test.odin#L324) | Check the linked-device QR URL layout and encoded companion field. |
-| [`linked_device_qr_companion_mapping_and_legacy_default_are_distinct`](../../tests/unit/pairing_test.odin#L348) | Compare companion-type selection across profiles and the legacy format. |
-| [`linked_device_qr_bounds_errors_and_borrowed_reference_are_atomic`](../../tests/unit/pairing_test.odin#L407) | Exercise output bounds and input aliasing while checking atomicity. |
-| [`linked_device_qr_failed_encoding_does_not_consume_reference`](../../tests/unit/pairing_test.odin#L484) | Fail QR encoding and check that the same pairing reference remains available. |
-| [`qr_profile_fixture`](../../tests/unit/pairing_test.odin#L534) | Prepare credentials and QR inputs for the selected companion profile. |
-| [`qr_profile_destroy`](../../tests/unit/pairing_test.odin#L548) | Release the pairing QR profile fixture. |
-| [`linked_device_qr_session_initial_and_timer_events_honor_selected_format`](../../tests/unit/pairing_test.odin#L557) | Check initial and rotated session QR events under the configured format. |
-| [`linked_device_qr_invalid_configuration_is_rejected_before_initialization`](../../tests/unit/pairing_test.odin#L618) | Reject an unsupported QR format before session initialization. |
-| [`linked_device_qr_borrowed_profile_is_read_before_writing`](../../tests/unit/pairing_test.odin#L652) | Exercise overlapping profile input and output to verify the profile is read first. |
-| [`protocol_ack_capture`](../../tests/unit/pairing_test.odin#L676) | Capture bounded observer data for a protocol acknowledgement. |
-| [`protocol_ack_observer_retains_only_fixed_class_after_document_release`](../../tests/unit/pairing_test.odin#L689) | Destroy the parsed document and check that the observer retains the acknowledgement class. |
-| [`protocol_ack_observer_limits_context_and_rejects_conflicting_classes`](../../tests/unit/pairing_test.odin#L740) | Feed oversized or conflicting context and check the classification bounds. |
-| [`codec_api_qr_blank`](../../tests/unit/pairing_test.odin#L776) | Allocate a blank QR matrix for codec API tests. |
-| [`qr_terminal_render_blank_code_is_a_white_quiet_field`](../../tests/unit/pairing_test.odin#L786) | Render a blank QR and check the surrounding white quiet zone. |
-| [`qr_terminal_render_pairs_vertical_modules_into_half_blocks`](../../tests/unit/pairing_test.odin#L803) | Verify that vertical module pairs map to the expected half-block character. |
-| [`qr_terminal_render_matches_every_module_of_a_real_code`](../../tests/unit/pairing_test.odin#L840) | Compare all rendered cells with a real encoded QR matrix. |
-| [`qr_terminal_render_rejects_inconsistent_codes_and_destroy_honours_allocator`](../../tests/unit/pairing_test.odin#L869) | Reject an inconsistent QR matrix and free the rendering with its owning allocator. |
-| [`whatsapp_version_worker_revision_requires_an_exact_unsigned_integer`](../../tests/unit/pairing_test.odin#L904) | Reject worker revisions that are not exact unsigned integers. |
-| [`version_test_fetch`](../../tests/unit/pairing_test.odin#L945) | Serve the configured synthetic version response. |
-| [`whatsapp_version_discovery_uses_official_worker_or_pinned_default`](../../tests/unit/pairing_test.odin#L969) | Exercise worker discovery and the built-in fallback. |
-| [`whatsapp_version_discovery_prefers_a_caller_fallback_to_the_pin`](../../tests/unit/pairing_test.odin#L1014) | Prefer the caller-provided fallback when discovery fails. |
-| [`whatsapp_version_preserves_body_and_explicit_triplet_bounds`](../../tests/unit/pairing_test.odin#L1040) | Check response body limits and numeric bounds for explicit triplets. |
-| [`version_test_failed_allocator`](../../tests/unit/pairing_test.odin#L1069) | Inject allocator failure during version discovery. |
-| [`whatsapp_version_revision_needs_no_heap_allocation`](../../tests/unit/pairing_test.odin#L1088) | Extract a revision with heap allocation disabled. |
-| [`official_version_literal_boundaries_and_conflicts_fail_closed`](../../tests/unit/pairing_test.odin#L1100) | Exercise ambiguous revision literals and conflicting values. |
-| [`official_version_discovery_preserves_tighter_body_budget`](../../tests/unit/pairing_test.odin#L1129) | Keep the caller’s tighter response-size budget during discovery. |
-| [`owned_version_fetch`](../../tests/unit/pairing_test.odin#L1149) | Return an owned fixture response for allocation and cleanup checks. |
-| [`official_version_discovery_releases_owned_response_on_every_outcome`](../../tests/unit/pairing_test.odin#L1175) | Track allocation ownership on successful and failed discovery responses. |
+| [`official_version_peer_get`](../../tests/unit/pairing_test.odin#L33) | Return a controlled HTTP response to the version-discovery client. |
+| [`official_version_discovery_does_not_use_third_party_feeds`](../../tests/unit/pairing_test.odin#L48) | Inspect discovery requests and require the official WhatsApp version endpoint. |
+| [`pairing_domain_field`](../../tests/unit/pairing_test.odin#L75) | Write a protobuf field into the signed identity fixture. |
+| [`pairing_domain_fixture`](../../tests/unit/pairing_test.odin#L81) | Construct a signed account/device fixture for the specified domains. |
+| [`pairing_domain_iq`](../../tests/unit/pairing_test.odin#L153) | Build the IQ node containing the pairing-success identity. |
+| [`pairing_domain_free`](../../tests/unit/pairing_test.odin#L157) | Free allocated pairing test data. |
+| [`pairing_domain_companion_verify`](../../tests/unit/pairing_test.odin#L162) | Check the companion signature from the encoded reply. |
+| [`pairing_current_domains_follow_signed_device_type_independent_of_wrapper`](../../tests/unit/pairing_test.odin#L177) | Choose the signature domain from signed device details across wrapper variants. |
+| [`pairing_domain_legacy_account`](../../tests/unit/pairing_test.odin#L199) | Build an account in the older persisted format. |
+| [`pairing_current_rejects_wrong_domains_unknown_types_and_tampered_identity`](../../tests/unit/pairing_test.odin#L231) | Reject mismatched domains, unsupported device types and identity tampering. |
+| [`pairing_current_persisted_identity_rejects_tampering_and_legacy_companion_domain`](../../tests/unit/pairing_test.odin#L285) | Reject altered persisted identity and an incorrect companion signing domain. |
+| [`linked_device_qr_matches_observed_url_and_companion_field`](../../tests/unit/pairing_test.odin#L325) | Check the linked-device QR URL layout and encoded companion field. |
+| [`linked_device_qr_companion_mapping_and_legacy_default_are_distinct`](../../tests/unit/pairing_test.odin#L349) | Compare companion-type selection across profiles and the legacy format. |
+| [`linked_device_qr_bounds_errors_and_borrowed_reference_are_atomic`](../../tests/unit/pairing_test.odin#L408) | Exercise output bounds and input aliasing while checking atomicity. |
+| [`linked_device_qr_failed_encoding_does_not_consume_reference`](../../tests/unit/pairing_test.odin#L485) | Fail QR encoding and check that the same pairing reference remains available. |
+| [`qr_profile_fixture`](../../tests/unit/pairing_test.odin#L535) | Prepare credentials and QR inputs for the selected companion profile. |
+| [`qr_profile_destroy`](../../tests/unit/pairing_test.odin#L549) | Release the pairing QR profile fixture. |
+| [`linked_device_qr_session_initial_and_timer_events_honor_selected_format`](../../tests/unit/pairing_test.odin#L558) | Check initial and rotated session QR events under the configured format. |
+| [`linked_device_qr_invalid_configuration_is_rejected_before_initialization`](../../tests/unit/pairing_test.odin#L619) | Reject an unsupported QR format before session initialization. |
+| [`linked_device_qr_borrowed_profile_is_read_before_writing`](../../tests/unit/pairing_test.odin#L653) | Exercise overlapping profile input and output to verify the profile is read first. |
+| [`protocol_ack_capture`](../../tests/unit/pairing_test.odin#L677) | Capture bounded observer data for a protocol acknowledgement. |
+| [`protocol_ack_observer_retains_only_fixed_class_after_document_release`](../../tests/unit/pairing_test.odin#L690) | Destroy the parsed document and check that the observer retains the acknowledgement class. |
+| [`protocol_ack_observer_limits_context_and_rejects_conflicting_classes`](../../tests/unit/pairing_test.odin#L741) | Feed oversized or conflicting context and check the classification bounds. |
+| [`codec_api_qr_blank`](../../tests/unit/pairing_test.odin#L777) | Allocate a blank QR matrix for codec API tests. |
+| [`qr_terminal_render_blank_code_is_a_white_quiet_field`](../../tests/unit/pairing_test.odin#L787) | Render a blank QR and check the surrounding white quiet zone. |
+| [`qr_terminal_render_pairs_vertical_modules_into_half_blocks`](../../tests/unit/pairing_test.odin#L804) | Verify that vertical module pairs map to the expected half-block character. |
+| [`qr_terminal_render_matches_every_module_of_a_real_code`](../../tests/unit/pairing_test.odin#L841) | Compare all rendered cells with a real encoded QR matrix. |
+| [`qr_terminal_render_rejects_inconsistent_codes_and_destroy_honours_allocator`](../../tests/unit/pairing_test.odin#L870) | Reject an inconsistent QR matrix and free the rendering with its owning allocator. |
+| [`whatsapp_version_worker_revision_requires_an_exact_unsigned_integer`](../../tests/unit/pairing_test.odin#L905) | Reject worker revisions that are not exact unsigned integers. |
+| [`version_test_fetch`](../../tests/unit/pairing_test.odin#L946) | Serve the configured synthetic version response. |
+| [`whatsapp_version_discovery_uses_official_worker_or_pinned_default`](../../tests/unit/pairing_test.odin#L970) | Exercise worker discovery and the built-in fallback. |
+| [`whatsapp_version_discovery_prefers_a_caller_fallback_to_the_pin`](../../tests/unit/pairing_test.odin#L1015) | Prefer the caller-provided fallback when discovery fails. |
+| [`whatsapp_version_preserves_body_and_explicit_triplet_bounds`](../../tests/unit/pairing_test.odin#L1041) | Check response body limits and numeric bounds for explicit triplets. |
+| [`version_test_failed_allocator`](../../tests/unit/pairing_test.odin#L1070) | Inject allocator failure during version discovery. |
+| [`whatsapp_version_revision_needs_no_heap_allocation`](../../tests/unit/pairing_test.odin#L1089) | Extract a revision with heap allocation disabled. |
+| [`official_version_literal_boundaries_and_conflicts_fail_closed`](../../tests/unit/pairing_test.odin#L1101) | Exercise ambiguous revision literals and conflicting values. |
+| [`official_version_discovery_preserves_tighter_body_budget`](../../tests/unit/pairing_test.odin#L1130) | Keep the caller’s tighter response-size budget during discovery. |
+| [`owned_version_fetch`](../../tests/unit/pairing_test.odin#L1150) | Return an owned fixture response for allocation and cleanup checks. |
+| [`official_version_discovery_releases_owned_response_on_every_outcome`](../../tests/unit/pairing_test.odin#L1176) | Track allocation ownership on successful and failed discovery responses. |
 
 <a id="file-tests-unit-protobuf-test-odin"></a>
-| [`companion_reg_refresh_rotates_adv_secret_while_pairing`](../../tests/unit/pairing_test.odin#L1200) | Rotate the adv secret on a refresh, ack it, keep the ref, refuse a scan of the old QR and ignore it once registered. |
+| [`companion_reg_refresh_rotates_adv_secret_while_pairing`](../../tests/unit/pairing_test.odin#L1201) | Rotate the adv secret on a refresh, ack it, keep the ref, refuse a scan of the old QR and ignore it once registered. |
 
 ## tests/unit/privacy_token_test.odin
 
@@ -1046,7 +1046,7 @@
 
 | Function | Behavior |
 |---|---|
-| [`media_pool_rejects_cleartext_on_each_request`](../../tests/unit/media_http_pool_test.odin#L9) | Reject a cleartext HTTP download on each request through the media pool. |
+| [`media_pool_rejects_cleartext_on_each_request`](../../tests/unit/media_http_pool_test.odin#L8) | Reject a cleartext HTTP download on each request through the media pool. |
 
 <a id="file-tests-unit-message-connection-test-odin"></a>
 

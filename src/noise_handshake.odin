@@ -167,7 +167,7 @@ client_handshake :: proc(client: ^Client, client_payload: []u8) -> Client_Error 
 	finish_size := client_finish_wire_size(len(client_payload))
 
 	if finish_size > client.config.max_frame_payload ||
-	   finish_size > client.websocket.max_message_size - 3 {
+	   finish_size > client.websocket.max_message_bytes - 3 {
 		return {kind = .Payload_Oversized}
 	}
 
@@ -490,7 +490,7 @@ client_write :: proc(client: ^Client, payload: []u8) -> Client_Error {
 
 	if len(payload) > client.config.max_frame_payload - NOISE_TAG_SIZE ||
 	   len(payload) >
-		   client.websocket.max_message_size - FRAME_HEADER_SIZE - NOISE_TAG_SIZE {
+		   client.websocket.max_message_bytes - FRAME_HEADER_SIZE - NOISE_TAG_SIZE {
 		return {kind = .Payload_Oversized}
 	}
 

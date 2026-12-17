@@ -64,14 +64,14 @@ worker_wake_preserves_pending_large_websocket_message :: proc(t: ^testing.T) {
 	conn: wa.Message_Connection
 	opened := wa.message_connection_open(
 		&conn,
-		{host = "localhost", port = port, target = "/", max_message_size = WAKE_PAYLOAD_SIZE},
+		{host = "localhost", port = port, target = "/", max_message_bytes = WAKE_PAYLOAD_SIZE},
 	)
 	assert(opened.kind == .None)
 	defer wa.message_connection_close(&conn)
 
 	// A download running during socket teardown retains the same runtime.
 	pool, pool_err := wa.media_http_pool_open({}, conn.transport)
-	assert(pool_err.kind == .None && pool.transport == conn.transport)
+	assert(pool_err.cause == nil && pool.transport == conn.transport)
 	defer wa.media_http_pool_close(pool)
 
 	reader, writer, pe := os.pipe()
@@ -105,7 +105,7 @@ worker_wake_preserves_pending_large_websocket_message :: proc(t: ^testing.T) {
 	testing.expect_value(t, wa.message_connection_close(&conn).kind, .None)
 	thread.join(worker)
 	second, reopened := wa.media_http_pool_open({}, pool.transport)
-	testing.expect_value(t, reopened.kind, .None)
+	testing.expect_value(t, reopened.cause, nil)
 	if second != nil {
 		wa.media_http_pool_close(second)
 	}

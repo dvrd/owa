@@ -181,20 +181,20 @@
 | Function | Behavior |
 |---|---|
 | [`native_flock`](../../tools/protocol_watcher/src/watch.odin#L19) | Call the native advisory file lock operation. |
-| [`transport`](../../tools/protocol_watcher/src/watch.odin#L28) | Fetch upstream bytes through a bounded HTTP request. |
-| [`linear_transport`](../../tools/protocol_watcher/src/watch.odin#L79) | Send a bounded authenticated GraphQL request to Linear. |
-| [`file_digest`](../../tools/protocol_watcher/src/watch.odin#L145) | Describe a file's presence, length and SHA-256 digest. |
-| [`version_decode`](../../tools/protocol_watcher/src/watch.odin#L153) | Decode the version tuple from an upstream version document. |
-| [`bounded_get`](../../tools/protocol_watcher/src/watch.odin#L181) | Fetch a URL within the remaining observation deadline. |
-| [`observe`](../../tools/protocol_watcher/src/watch.odin#L191) | Collect current and reference file digests for monitored sources. |
-| [`compare`](../../tools/protocol_watcher/src/watch.odin#L307) | Compare observations to identify changed files. |
-| [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L346) | Check that a state file's stat data meets private ownership and mode requirements. |
-| [`private_file`](../../tools/protocol_watcher/src/watch.odin#L356) | Check an on-disk state file's type, ownership and permissions. |
-| [`locked_state`](../../tools/protocol_watcher/src/watch.odin#L366) | Open and exclusively lock the protocol watch state directory. |
-| [`atomic_bytes`](../../tools/protocol_watcher/src/watch.odin#L404) | Atomically replace a report or state file with the supplied bytes. |
-| [`atomic_json`](../../tools/protocol_watcher/src/watch.odin#L465) | Encode JSON and atomically persist it. |
-| [`check_unlocked`](../../tools/protocol_watcher/src/watch.odin#L475) | Collect, compare and persist observations while holding the state lock. |
-| [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L508) | Lock the state directory, run the check and record its outcome. |
+| [`transport`](../../tools/protocol_watcher/src/watch.odin#L29) | Fetch upstream bytes through a bounded HTTP request. |
+| [`linear_transport`](../../tools/protocol_watcher/src/watch.odin#L80) | Send a bounded authenticated GraphQL request to Linear. |
+| [`file_digest`](../../tools/protocol_watcher/src/watch.odin#L146) | Describe a file's presence, length and SHA-256 digest. |
+| [`version_decode`](../../tools/protocol_watcher/src/watch.odin#L154) | Decode the version tuple from an upstream version document. |
+| [`bounded_get`](../../tools/protocol_watcher/src/watch.odin#L182) | Fetch a URL within the remaining observation deadline. |
+| [`observe`](../../tools/protocol_watcher/src/watch.odin#L192) | Collect current and reference file digests for monitored sources. |
+| [`compare`](../../tools/protocol_watcher/src/watch.odin#L308) | Compare observations to identify changed files. |
+| [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L347) | Check that a state file's stat data meets private ownership and mode requirements. |
+| [`private_file`](../../tools/protocol_watcher/src/watch.odin#L357) | Check an on-disk state file's type, ownership and permissions. |
+| [`locked_state`](../../tools/protocol_watcher/src/watch.odin#L367) | Open and exclusively lock the protocol watch state directory. |
+| [`atomic_bytes`](../../tools/protocol_watcher/src/watch.odin#L405) | Atomically replace a report or state file with the supplied bytes. |
+| [`atomic_json`](../../tools/protocol_watcher/src/watch.odin#L466) | Encode JSON and atomically persist it. |
+| [`check_unlocked`](../../tools/protocol_watcher/src/watch.odin#L476) | Collect, compare and persist observations while holding the state lock. |
+| [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L509) | Lock the state directory, run the check and record its outcome. |
 
 <a id="file-tools-ci"></a>
 

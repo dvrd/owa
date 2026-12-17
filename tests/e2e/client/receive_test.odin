@@ -631,7 +631,7 @@ negative_ack_encrypted_stream :: proc(f: ^test_fixtures.Negative_Ack_Fixture, st
 	socket := &f.socket
 	socket.websocket = {
 		phase = .Open,
-		max_message_size = 4096,
+		max_message_bytes = 4096,
 		data = stream,
 		read = wire_frames.reader(negative_ack_stream_read),
 		write = wire_frames.writer(negative_ack_stream_write),

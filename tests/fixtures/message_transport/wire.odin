@@ -2,6 +2,7 @@ package message_transport
 
 import "core:time"
 import ws "shared:async/websocket"
+import "shared:async"
 import "shared:surf"
 
 Bytes_IO :: #type proc(_: rawptr, _: []u8) -> (int, surf.WebSocket_Error)
@@ -10,7 +11,7 @@ Read :: #type proc(
 	_: []u8,
 	_: time.Time,
 ) -> (
-	surf.WebSocket_Message_Kind,
+	async.WS_Message_Kind,
 	int,
 	surf.WebSocket_Error,
 )
@@ -24,7 +25,7 @@ reader :: proc($receive: Bytes_IO) -> Read {
 			dst: []u8,
 			_: time.Time,
 		) -> (
-			surf.WebSocket_Message_Kind,
+			async.WS_Message_Kind,
 			int,
 			surf.WebSocket_Error,
 		) {

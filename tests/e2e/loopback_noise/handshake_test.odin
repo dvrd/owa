@@ -46,12 +46,12 @@ fixture_run :: proc(port: int, mode: string) {
 	config := wa.socket_websocket_settings({host = "127.0.0.1", port = port, target = "/synthetic"})
 	assert(config.secure && config.ping_interval == surf.WEBSOCKET_PING_OFF)
 	config.secure = false
-	config.max_message_size = 1024
+	config.max_message_bytes = 1024
 	config.handshake_timeout = time.Second
 	opened := wa.message_connection_open(&connection, config)
 	if mode == "refused" || mode == "upgrade-eof" {
 		if mode == "refused" {
-			assert(opened.kind == .Refused && opened.status == 403)
+			assert(opened.kind == .Refused && opened.status == .Forbidden)
 		} else {
 			assert(opened.kind != .None)
 		}

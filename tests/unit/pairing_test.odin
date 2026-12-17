@@ -7,6 +7,7 @@ import "core:strings"
 import "core:testing"
 import "core:time"
 import test_fixtures "../fixtures/client"
+import "shared:async"
 import "shared:surf"
 import wa "shared:whatsapp"
 
@@ -40,7 +41,7 @@ official_version_peer_get :: proc(
 	peer := cast(^Official_Version_Peer)data
 	peer.calls += 1
 	peer.url = url
-	return {status = 200, body = transmute([]u8)string(`self.cfg={"client_revision":1234567890};`)}, {}
+	return {status = .OK, body = transmute([]u8)string(`self.cfg={"client_revision":1234567890};`)}, {}
 }
 
 @(test)
@@ -936,8 +937,8 @@ whatsapp_version_worker_revision_requires_an_exact_unsigned_integer :: proc(t: ^
 Version_Test_Fetch :: struct {
 	calls:         int,
 	body:          string,
-	status:        int,
-	failure:       surf.HTTP_Error_Kind,
+	status:        async.HTTP_Status,
+	failure:       surf.Error,
 	url:           string,
 	max_body_size: int,
 }
@@ -954,11 +955,11 @@ version_test_fetch :: proc(
 	peer.calls += 1
 	peer.url, peer.max_body_size = url, config.max_body_size
 	if peer.calls > 1 {
-		return {}, {kind = .Invalid_Config}
+		return {}, {cause = async.Error(async.General_Error.Invalid_Config)}
 	}
 
-	if peer.failure != .None {
-		return {}, {kind = peer.failure}
+	if peer.failure != nil {
+		return {}, {cause = peer.failure}
 	}
 
 	// Static fixture bytes have no owned allocator; discovery still destroys the response.
@@ -969,7 +970,7 @@ version_test_fetch :: proc(
 whatsapp_version_discovery_uses_official_worker_or_pinned_default :: proc(t: ^testing.T) {
 	peer := Version_Test_Fetch {
 		body   = `{"client_revision":1234567890}`,
-		status = 200,
+		status = .OK,
 	}
 
 	result := wa.web_version_discover({}, {data = &peer, get = version_test_fetch})
@@ -983,14 +984,14 @@ whatsapp_version_discovery_uses_official_worker_or_pinned_default :: proc(t: ^te
 
 	for sample in ([?]struct {
 			body:     string,
-			status:   int,
-			failure:  surf.HTTP_Error_Kind,
+			status:   async.HTTP_Status,
+			failure:  surf.Error,
 			expected: wa.Version_Error_Kind,
 		} {
-			{`{"client_revision":1}`, 503, .None, .HTTP_Status},
-			{``, 200, .TLS_Failed, .HTTP_Failed},
-			{`{"client_revision":0}`, 200, .None, .Invalid_Version},
-			{`{"other":1234}`, 200, .None, .Missing_Version},
+			{`{"client_revision":1}`, .Service_Unavailable, nil, .HTTP_Status},
+			{``, .OK, async.Error(async.TLS_IO_Error.Handshake_Timeout), .HTTP_Failed},
+			{`{"client_revision":0}`, .OK, nil, .Invalid_Version},
+			{`{"other":1234}`, .OK, nil, .Missing_Version},
 		}) {
 		peer = {
 			body    = sample.body,
@@ -1004,8 +1005,8 @@ whatsapp_version_discovery_uses_official_worker_or_pinned_default :: proc(t: ^te
 		testing.expect_value(t, result.version, wa.default_client_payload_config().version)
 		testing.expect_value(t, result.fetch_error.kind, sample.expected)
 		testing.expect_value(t, peer.calls, 1)
-		if sample.status == 503 {
-			testing.expect_value(t, result.fetch_error.status, 503)
+		if sample.status == .Service_Unavailable {
+			testing.expect_value(t, result.fetch_error.status, .Service_Unavailable)
 		}
 	}
 }
@@ -1015,20 +1016,20 @@ whatsapp_version_discovery_prefers_a_caller_fallback_to_the_pin :: proc(t: ^test
 	testing.expect_value(t, wa.default_client_payload_config().version, wa.WA_WEB_VERSION_PINNED)
 	fallback := [3]u32{2, 3000, 1000000001}
 
-	peer := Version_Test_Fetch{failure = .TLS_Failed}
+	peer := Version_Test_Fetch{failure = async.Error(async.TLS_IO_Error.Handshake_Timeout)}
 
 	result := wa.web_version_discover({}, {data = &peer, get = version_test_fetch}, fallback)
 	testing.expect_value(t, result.source, wa.Web_Version_Source.Configured)
 	testing.expect_value(t, result.version, fallback)
 	testing.expect_value(t, result.fetch_error.kind, wa.Version_Error_Kind.HTTP_Failed)
 
-	peer = {body = `{"client_revision":1234567890}`, status = 200}
+	peer = {body = `{"client_revision":1234567890}`, status = .OK}
 
 	result = wa.web_version_discover({}, {data = &peer, get = version_test_fetch}, fallback)
 	testing.expect_value(t, result.source, wa.Web_Version_Source.WhatsApp)
 	testing.expect_value(t, result.version, [3]u32{2, 3000, 1234567890})
 
-	peer = {status = 503}
+	peer = {status = .Service_Unavailable}
 
 	result = wa.web_version_discover({}, {data = &peer, get = version_test_fetch})
 
@@ -1129,7 +1130,7 @@ official_version_literal_boundaries_and_conflicts_fail_closed :: proc(t: ^testin
 official_version_discovery_preserves_tighter_body_budget :: proc(t: ^testing.T) {
 	peer := Version_Test_Fetch {
 		body   = `{"client_revision":1234567890}`,
-		status = 200,
+		status = .OK,
 	}
 
 	result := wa.web_version_discover({max_body_size = 8}, {data = &peer, get = version_test_fetch})
@@ -1141,7 +1142,7 @@ official_version_discovery_preserves_tighter_body_budget :: proc(t: ^testing.T) 
 }
 
 Owned_Version_Peer :: struct {
-	status: int,
+	status: async.HTTP_Status,
 	body:   string,
 	fail:   bool,
 }
@@ -1165,7 +1166,7 @@ owned_version_fetch :: proc(
 	}
 
 	if peer.fail {
-		return response, {kind = .IO_Failed}
+		return response, {cause = wa.MEDIA_IO_FAILURE}
 	}
 
 	return response, {}
@@ -1176,16 +1177,16 @@ official_version_discovery_releases_owned_response_on_every_outcome :: proc(t: ^
 	// The test runner's allocator tracking verifies response ownership is released
 	// for success, rejected status, parse failure and transport failure.
 	for peer in ([]Owned_Version_Peer {
-			{200, `{"client_revision":1234}`, false},
-			{503, `temporary failure`, false},
-			{200, `{"client_revision":0}`, false},
-			{200, `{"client_revision":1234}`, true},
+			{.OK, `{"client_revision":1234}`, false},
+			{.Service_Unavailable, `temporary failure`, false},
+			{.OK, `{"client_revision":0}`, false},
+			{.OK, `{"client_revision":1234}`, true},
 		}) {
 		actual := peer
 		result := wa.web_version_discover({}, {data = &actual, get = owned_version_fetch})
 
 		expected := wa.Web_Version_Source.Pinned
-		if peer.status == 200 && !peer.fail && peer.body == `{"client_revision":1234}` {
+		if peer.status == .OK && !peer.fail && peer.body == `{"client_revision":1234}` {
 			expected = .WhatsApp
 		}
 

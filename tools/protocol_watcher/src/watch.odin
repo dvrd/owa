@@ -6,6 +6,7 @@ import j "core:encoding/json"
 import "core:strings"
 import p "core:sys/posix"
 import "core:time"
+import "shared:async"
 import "shared:surf"
 
 when ODIN_OS == .Darwin {
@@ -52,8 +53,8 @@ transport :: proc(
 		},
 		config,
 	)
-	if error.kind != .None {
-		if error.kind == .Body_Oversized {
+	if error.cause != nil {
+		if surf.error_cause(error) == async.HTTP_Error.Body_Oversized {
 			return nil, false, "UPSTREAM_OVERSIZED"
 		}
 
@@ -61,15 +62,15 @@ transport :: proc(
 	}
 	defer surf.response_destroy(&response)
 
-	if response.status >= 300 && response.status < 400 {
+	if int(response.status) >= 300 && int(response.status) < 400 {
 		return nil, false, "UPSTREAM_REDIRECT"
 	}
 
-	if response.status == 404 {
+	if response.status == .Not_Found {
 		return nil, false, nil
 	}
 
-	if response.status < 200 || response.status >= 300 {
+	if int(response.status) < 200 || int(response.status) >= 300 {
 		return nil, false, "UPSTREAM_HTTP_FAILED"
 	}
 
@@ -110,12 +111,12 @@ linear_transport :: proc(data: rawptr, query: string, variables: Value) -> (valu
 		},
 	)
 
-	if error.kind != .None {
+	if error.cause != nil {
 		return null(), "LINEAR_REQUEST_FAILED"
 	}
 	defer surf.response_destroy(&response)
 
-	if response.status < 200 || response.status >= 300 {
+	if int(response.status) < 200 || int(response.status) >= 300 {
 		return null(), "LINEAR_REQUEST_FAILED"
 	}
 
