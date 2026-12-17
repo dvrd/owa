@@ -82,7 +82,8 @@ Socket_Config :: struct {
 	sync_contacts:                      bool, // Refresh the address book after login and server updates in socket_tick.
 	host, target, origin:               string,
 	port:                               int,
-	// The released WebSocket transport supports roots only. Other TLS options return Invalid_Config.
+	// For the socket and its HTTP requests. A session_cache lets a reconnect
+	// resume TLS. Everything it points to must outlive the socket.
 	tls:                                surf.TLS_Config,
 	http_execute:                       Media_HTTP_Execute,
 	// Nil verifies the signed Noise chain, static-key binding and validity times.
@@ -317,8 +318,8 @@ socket_client_init :: proc(socket: ^Socket, settings: Socket_Config) -> Client_E
 socket_websocket_settings :: proc(settings: Socket_Config) -> Message_Connection_Config {
 	return {
 		host = settings.host, port = settings.port, target = settings.target, origin = settings.origin,
-		secure = true, tls = settings.tls, max_message_size = MAX_BINARY_NODE_PAYLOAD + 32,
-		max_queued_bytes = MAX_BINARY_NODE_PAYLOAD + 32,
+		secure = true, tls = settings.tls, max_message_bytes = MAX_BINARY_NODE_PAYLOAD + 32,
+		max_output_bytes = MAX_BINARY_NODE_PAYLOAD + 32,
 		// session_tick sends encrypted WhatsApp keepalives. On this endpoint,
 		// transport pings can surface an empty Pong as binary application data.
 		ping_interval = surf.WEBSOCKET_PING_OFF,
@@ -373,8 +374,7 @@ socket_connect_validate :: proc(
 }
 
 socket_connect_settings :: proc(config: Socket_Config) -> (Socket_Config, Socket_Error) {
-	if config.tls.client_credentials != nil || config.tls.session_cache != nil ||
-	   !pairing_qr_format_valid(config.qr_write_format_bits) {
+	if !pairing_qr_format_valid(config.qr_write_format_bits) {
 		return {}, {kind = .Invalid_Config}
 	}
 

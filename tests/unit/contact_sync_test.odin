@@ -134,7 +134,7 @@ external_history_chunk_uses_remaining_query_budget :: proc(t: ^testing.T) {
 	socket.config.query_timeout = time.Minute
 	socket.config.http_execute = proc(_: surf.Request, config: surf.Config) -> (surf.Response, surf.HTTP_Error) {
 		assert(config.timeout > 0 && config.timeout <= time.Second)
-		return {status = 503}, {}
+		return {status = .Service_Unavailable}, {}
 	}
 
 	digest: [32]u8

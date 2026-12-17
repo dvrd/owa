@@ -5,6 +5,7 @@ import "core:bytes"
 import "core:sync"
 import "core:testing"
 import "core:time"
+import "shared:async"
 import "shared:surf"
 import wa "shared:whatsapp"
 
@@ -70,7 +71,7 @@ send_image_upload_rejection_sends_no_message :: proc(t: ^testing.T) {
 	defer send_peer_destroy(peer)
 
 	context.user_ptr = peer
-	peer.upload_status = 500
+	peer.upload_status = .Internal_Server_Error
 	plaintext := test_fixtures.SEND_IMAGE_PLAINTEXT
 
 	id, error := wa.socket_send_image(&peer.socket, "123@g.us", transmute([]u8)plaintext)
@@ -173,7 +174,7 @@ http_execute_runs_off_thread_while_the_socket_keeps_serving_the_connection :: pr
 	defer surf.response_destroy(&response)
 
 	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
-	testing.expect_value(t, response.status, 200)
+	testing.expect_value(t, response.status, .OK)
 	testing.expect_value(t, string(response.body), "finished")
 	testing.expect(t, sync.atomic_load(&marker.completed))
 	testing.expect(t, marker.worker_id != sync.current_thread_id())
@@ -200,7 +201,7 @@ http_execute_reports_executor_failure_as_media_http_failure :: proc(t: ^testing.
 
 	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.Media_Failed)
 	testing.expect_value(t, error.media.kind, wa.Media_Error_Kind.HTTP_Failed)
-	testing.expect(t, error.media.http.kind == .Deadline_Failed)
+	testing.expect(t, surf.error_cause(error.media.http) == async.General_Error.Deadline_Exceeded)
 	testing.expect_value(t, len(response.body), 0)
 	testing.expect(t, sync.atomic_load(&marker.completed))
 	testing.expect_value(t, peer.socket.query_depth, 0)

@@ -8,6 +8,7 @@ import "core:encoding/hex"
 import "core:fmt"
 import "core:testing"
 import "core:time"
+import "shared:async"
 import "shared:surf"
 import ws "shared:async/websocket"
 import wa "shared:whatsapp"
@@ -79,7 +80,7 @@ socket_cert_test_init :: proc(
 	socket.auth = auth
 	socket.websocket = {
 		phase = .Open,
-		max_message_size = 1024,
+		max_message_bytes = 1024,
 		data = state,
 		read = wire_frames.reader(socket_cert_test_read),
 		write = wire_frames.writer(socket_cert_test_write),
@@ -281,7 +282,7 @@ deadline_watch_read :: proc(
 	dst: []u8,
 	deadline: time.Time,
 ) -> (
-	surf.WebSocket_Message_Kind,
+	async.WS_Message_Kind,
 	int,
 	surf.WebSocket_Error,
 ) {

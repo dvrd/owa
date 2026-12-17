@@ -18,7 +18,7 @@ noise_credentials_are_random_nonzero_and_accepted_by_client_init :: proc(t: ^tes
 
 	websocket := wa.Message_Connection {
 		phase = .Open,
-		max_message_size = 4096,
+		max_message_bytes = 4096,
 		read = wire_frames.reader(media_retry_test_read), write = wire_frames.writer(media_retry_test_write), close = media_retry_test_close,
 	}
 

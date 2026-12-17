@@ -1,10 +1,16 @@
 package whatsapp
 
 import "base:runtime"
+import "core:io"
+import "core:mem"
 import "core:sync"
 import "core:time"
+import "shared:async"
 import "shared:async/http"
 import "shared:surf"
+
+// The client gave no reason of its own.
+MEDIA_IO_FAILURE :: surf.Error(io.Error.Unknown)
 
 // A Socket lends this pool exclusively to one download until its worker joins.
 Media_HTTP_Pool :: struct {
@@ -16,13 +22,13 @@ media_http_pool_open :: proc(settings: surf.Config, transport: ^Transport_Runtim
 	a := runtime.heap_allocator()
 	pool, allocation := new(Media_HTTP_Pool, a)
 	if allocation != nil {
-		return nil, {kind = .Allocation_Failed, allocation = allocation}
+		return nil, {cause = async.Error(allocation)}
 	}
 
 	owner, runtime_error := transport_runtime_acquire(transport)
 	if runtime_error.kind != .None {
 		free(pool, a)
-		return nil, {kind = .Allocation_Failed if runtime_error.kind == .Allocation_Failed else .IO_Failed}
+		return nil, {cause = runtime_error.cause if runtime_error.cause != nil else MEDIA_IO_FAILURE}
 	}
 
 	pool.transport = owner
@@ -66,15 +72,20 @@ media_http_pool_close :: proc(pool: ^Media_HTTP_Pool) {
 }
 
 media_http_pool_error :: proc(error: surf.Client_Error) -> surf.HTTP_Error {
-	if error.http.kind != .None {
+	if error.http.cause != nil {
 		return error.http
 	}
 
-	#partial switch error.kind {
-	case .Allocation_Failed: return {kind = .Allocation_Failed}
-	case .Invalid_Config: return {kind = .Invalid_Config}
-	case: return {kind = .IO_Failed}
+	if error.cause != nil {
+		return {cause = error.cause}
 	}
+
+	#partial switch error.kind {
+	case .Allocation_Failed: return {cause = async.Error(mem.Allocator_Error.Out_Of_Memory)}
+	case .Invalid_Config: return {cause = async.Error(async.General_Error.Invalid_Config)}
+	}
+
+	return {cause = MEDIA_IO_FAILURE}
 }
 
 media_http_pool_download :: proc(
@@ -85,7 +96,7 @@ media_http_pool_download :: proc(
 	cancel: ^bool,
 ) -> (surf.Response, surf.HTTP_Error) {
 	if pool == nil || limit <= 0 || limit > http.MAX_BODY_SIZE || timeout <= 0 || request.method != .GET {
-		return {}, {kind = .Invalid_Config}
+		return {}, {cause = async.Error(async.General_Error.Invalid_Config)}
 	}
 
 	deadline := time.tick_add(time.tick_now(), timeout)
@@ -111,16 +122,16 @@ media_http_pool_download :: proc(
 			}
 		}
 
-		if failure.kind != .None {
+		if failure.cause != nil {
 			break
 		}
 
 		if cancel != nil && sync.atomic_load(cancel) {
-			failure.kind = .Deadline_Failed
+			failure.cause = async.Error(async.General_Error.Deadline_Exceeded)
 			break
 		}
 
-		if response.status == 0 {
+		if response.status == .None {
 			e := surf.client_stream_take_head(&pool.client, handle, &head)
 			if e.kind == .None {
 				response.status = head.response.status
@@ -130,8 +141,8 @@ media_http_pool_download :: proc(
 			}
 		}
 
-		if response.status != 0 && !ended {
-			chunk: surf.Body_Chunk
+		if response.status != .None && !ended {
+			chunk: async.Owned_Chunk
 			state, e := surf.client_stream_next(&pool.client, handle, &chunk)
 			if e.kind != .None {
 				failure = media_http_pool_error(e)
@@ -139,10 +150,10 @@ media_http_pool_download :: proc(
 			}
 
 			if state == .Chunk {
-				_, ae := append(&response.body_storage, ..chunk.data)
-				surf.body_chunk_release(&chunk)
+				_, ae := append(&response.body_storage, ..chunk.data[:])
+				async.owned_destroy(&chunk)
 				if ae != nil {
-					failure = {kind = .Allocation_Failed, allocation = ae}
+					failure = {cause = async.Error(ae)}
 
 					break
 				}
@@ -162,7 +173,7 @@ media_http_pool_download :: proc(
 		surf.client_cancel(&pool.client, handle)
 		for {
 			if result, ok := surf.client_poll(&pool.client); ok {
-				if result.error.kind != .None && failure.kind == .IO_Failed {
+				if result.error.cause != nil && failure.cause == MEDIA_IO_FAILURE {
 					failure = result.error
 				}
 
@@ -174,7 +185,7 @@ media_http_pool_download :: proc(
 	}
 
 	surf.client_release(&pool.client, handle)
-	if failure.kind != .None {
+	if failure.cause != nil {
 		surf.response_destroy(&response)
 		return {}, failure
 	}

@@ -195,14 +195,14 @@ socket_poll_failure_joins_outstanding_http_worker :: proc(t: ^testing.T) {
 		sync.sema_post(&gate.started)
 		assert(sync.sema_wait_with_timeout(&gate.release, 3 * time.Second))
 		sync.atomic_store(&gate.finished, true)
-		return {status = 200}, {}
+		return {status = .OK}, {}
 	})
 
 	defer surf.response_destroy(&response)
 
 	testing.expect_value(t, err.kind, .Poll_Failed)
 	testing.expect_value(t, err.websocket.kind, .IO_Failed)
-	testing.expect_value(t, response.status, 0)
+	testing.expect_value(t, response.status, .None)
 	testing.expect(t, sync.atomic_load(&gate.finished))
 	testing.expect_value(t, peer.socket.phase, .Failed)
 	testing.expect_value(t, peer.socket.query_depth, 0)

@@ -59,7 +59,7 @@ fetch_version_from_local_web_server :: proc(t: ^testing.T) {
 	)
 	defer surf.response_destroy(&response)
 
-	assert(error.kind == .None && response.status == 200)
+	assert(error.cause == nil && response.status == .OK)
 
 	thread.join(worker)
 	testing.expect(t, strings.has_prefix(server.headers, "GET /sw.js HTTP/1.1\r\n"))

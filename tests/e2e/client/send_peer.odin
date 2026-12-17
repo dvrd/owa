@@ -7,6 +7,7 @@ import "core:os"
 import "core:slice"
 import "core:sys/posix"
 import "core:time"
+import "shared:async"
 import "shared:surf"
 import ws "shared:async/websocket"
 import wa "shared:whatsapp"
@@ -47,7 +48,8 @@ Send_Peer :: struct {
 	// Trusted-contact tokens issued to contacts. The client does not await a reply.
 	privacy_issues: int,
 	private_devices:                               int,
-	upload_requests, upload_status:                int,
+	upload_requests:                               int,
+	upload_status:                                 async.HTTP_Status,
 	pipe:                                          [2]posix.FD,
 	pipe_pending:                                  bool,
 	terminal_read_error:                           surf.WebSocket_Error_Kind,
@@ -604,12 +606,12 @@ send_peer_http :: proc(
 
 	if request.method != .POST || config.max_redirects != 0 {
 		peer.failed = true
-		return {}, {kind = .Invalid_Config}
+		return {}, {cause = async.Error(async.General_Error.Invalid_Config)}
 	}
 
 	peer.upload_requests += 1
 
-	if peer.upload_status != 0 {
+	if peer.upload_status != .None {
 		return {status = peer.upload_status}, {}
 	}
 
@@ -617,7 +619,7 @@ send_peer_http :: proc(
 	append(&peer.uploaded, ..request.body)
 	body := `{"url":"https://mmg.whatsapp.net/synthetic.enc","direct_path":"/synthetic.enc"}`
 
-	return {status = 200, body = transmute([]u8)body}, {}
+	return {status = .OK, body = transmute([]u8)body}, {}
 }
 
 send_peer_new :: proc() -> ^Send_Peer {
@@ -650,7 +652,7 @@ send_peer_new :: proc() -> ^Send_Peer {
 
 	peer.socket.websocket = {
 		phase = .Open,
-		max_message_size = 8192,
+		max_message_bytes = 8192,
 		data = peer,
 		read = wire_frames.reader(send_peer_read),
 		write = wire_frames.writer(send_peer_write),

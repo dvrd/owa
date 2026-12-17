@@ -9,6 +9,7 @@ import "core:strconv"
 import "core:strings"
 import "core:time"
 import "core:unicode/utf8"
+import "shared:async"
 import "shared:surf"
 
 // Registration, pairing and session establishment.
@@ -2386,7 +2387,7 @@ Version_Error_Kind :: enum {
 Version_Error :: struct {
 	kind:   Version_Error_Kind,
 	http:   surf.HTTP_Error,
-	status: int,
+	status: async.HTTP_Status,
 }
 
 Web_Version_Result :: struct {
@@ -2432,7 +2433,7 @@ web_version_discover :: proc(
 	response, he := get(fetcher.data, WA_WEB_VERSION_URL, settings)
 	defer surf.response_destroy(&response)
 
-	if he.kind != .None {
+	if he.cause != nil {
 		result.fetch_error = {
 			kind = .HTTP_Failed,
 			http = he,
@@ -2441,7 +2442,7 @@ web_version_discover :: proc(
 		return result
 	}
 
-	if response.status != 200 {
+	if response.status != .OK {
 		result.fetch_error = {
 			kind   = .HTTP_Status,
 			status = response.status,

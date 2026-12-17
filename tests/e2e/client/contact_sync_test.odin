@@ -349,14 +349,14 @@ external_profile_history_resumes_and_preserves_incoming_updates :: proc(t: ^test
 	assert(wa.state_store_save(&peer.store, peer.path).kind == .None)
 	identity := peer.store.identity
 	assert(wa.state_store_load(&peer.store, peer.path, identity).kind == .None)
-	state := Contact_Download_Test{store = &peer.store, download = {encrypted = cipher[:n], status = 503}}
+	state := Contact_Download_Test{store = &peer.store, download = {encrypted = cipher[:n], status = .Service_Unavailable}}
 
 	context.user_ptr = &state
 	peer.socket.config.http_execute = contact_download_during_update
 	testing.expect_value(t, wa.socket_import_pending_contact_history(&peer.socket).kind, .Media_Failed)
 	_, pending := wa.state_store_get(&peer.store, .Pending_Profile_History, "history-id")
 	testing.expect(t, pending)
-	state.download.status = 0
+	state.download.status = .None
 	testing.expect_value(t, wa.socket_import_pending_contact_history(&peer.socket).kind, .None)
 	assert(wa.state_store_load(&peer.store, peer.path, identity).kind == .None)
 	_, pending = wa.state_store_get(&peer.store, .Pending_Profile_History, "history-id")

@@ -17,7 +17,7 @@ wakeup_execute :: proc(request: surf.Request, _: surf.Config) -> (surf.Response,
 	sample := cast(^Wakeup_Sample)raw_data(request.body)
 	time.sleep(sample.delay)
 	sample.finished = time.tick_now()
-	return {status = 200}, {}
+	return {status = .OK}, {}
 }
 
 measure_quiet_socket_http_wakeup :: proc(t: ^testing.T) {
@@ -53,7 +53,7 @@ measure_quiet_socket_http_wakeup :: proc(t: ^testing.T) {
 		defer surf.response_destroy(&response)
 
 		if !testing.expect_value(t, err.kind, wa.Socket_Error_Kind.None) ||
-		   !testing.expect_value(t, response.status, 200) ||
+		   !testing.expect_value(t, response.status, .OK) ||
 		   !testing.expect(t, sample.finished != {}) {
 			return
 		}
