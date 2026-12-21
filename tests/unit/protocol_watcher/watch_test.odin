@@ -175,6 +175,51 @@ watch_invalid_head_missing_path_budget :: proc(t: ^testing.T) {
 }
 
 @(test)
+watch_head_accepts_large_commit_response :: proc(t: ^testing.T) {
+	arena := test_fixtures.setup_arena()
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+	patch := strings.repeat("x", 2 * w.MAX_REPORT)
+
+	stub := Stub {
+		head = transmute([]u8)w.encode(
+			w.object({"sha", w.text(test_fixtures.HEAD)}, {"files", w.array(w.object({"patch", w.text(patch)}))}),
+		),
+	}
+
+	assert(len(stub.head) > w.MAX_REPORT && len(stub.head) < w.MAX_BYTES)
+
+	value, failure := w.observe(
+		watch_manifest(),
+		w.Observation{fetch = upstream, data = &stub, root = test_fixtures.ROOT},
+	)
+
+	testing.expect(t, failure == nil)
+	testing.expect_value(t, w.str(w.get(w.items(w.get(value, "sources"))[0], "head_commit")), test_fixtures.HEAD)
+}
+
+@(test)
+watch_github_token_only_reaches_api :: proc(t: ^testing.T) {
+	network := w.Network {
+		github_token = "synthetic-token\n",
+	}
+
+	testing.expect_value(t, w.github_token_for_url(&network, "https://api.github.com/repos/a/b"), "synthetic-token")
+
+	for url in ([]string {
+			"https://raw.githubusercontent.com/a/b/c",
+			"https://api.github.com.example.com/repos/a/b",
+			"http://api.github.com/repos/a/b",
+			"https://example.com/https://api.github.com/",
+		}) {
+		testing.expect_value(t, w.github_token_for_url(&network, url), "")
+	}
+
+	testing.expect_value(t, w.github_token_for_url(nil, "https://api.github.com/repos/a/b"), "")
+}
+
+@(test)
 watch_private_state_and_parallel_owner :: proc(t: ^testing.T) {
 	arena := test_fixtures.setup_arena()
 	defer mem.dynamic_arena_destroy(&arena)

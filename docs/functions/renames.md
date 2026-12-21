@@ -59,7 +59,7 @@ For callers upgrading from a checkout that used `strict_certificate_policy`, the
 | `bounded_read` | [`read_file_into_bounded_buffer`](../../src/state_store.odin#L1179) | Fill a bounded buffer from a file and detect oversized input. |
 | `options` | [`parse_option_pairs`](../../tools/protocol_watcher/src/main.odin#L30) | Parse unique option/value pairs into a JSON object. |
 | `manifest` | [`load_source_manifest`](../../tools/protocol_watcher/src/main.odin#L45) | Load the configured or default upstream manifest. |
-| `append_env` | [`append_to_env_named_file`](../../tools/protocol_watcher/src/main.odin#L77) | Append output to the file named by a CI environment variable. |
+| `append_env` | [`append_to_env_named_file`](../../tools/protocol_watcher/src/main.odin#L83) | Append output to the file named by a CI environment variable. |
 | `source_digest` | [`hash_candidate_source_files`](../../tools/protocol_watcher/src/release.odin#L8) | Hash the candidate's Odin source set and build its file manifest. |
 | `evidence_matches` | [`check_evidence_file_digest`](../../tools/protocol_watcher/src/release.odin#L41) | Verify a release check's recorded digest against its evidence file. |
 | `command` | [`build_review_agent_argv`](../../tools/protocol_watcher/src/schedule.odin#L45) | Build the argument vector for the read-only review agent. |
@@ -82,8 +82,8 @@ For callers upgrading from a checkout that used `strict_certificate_policy`, the
 | `allowed_fields` | [`has_required_and_allowed_fields`](../../tools/protocol_watcher/src/value.odin#L409) | Check required and optional JSON object fields. |
 | `run_valid` | [`is_project_actions_run_url`](../../tools/protocol_watcher/src/value.odin#L451) | Validate the exact GitHub Actions run URL for the monitored repository. |
 | `prefix_runes` | [`unicode_prefix`](../../tools/protocol_watcher/src/value.odin#L592) | Return a prefix containing at most the requested number of Unicode characters. |
-| `private_stat` | [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L347) | Check that a state file's stat data meets private ownership and mode requirements. |
-| `check` | [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L509) | Lock the state directory, run the check and record its outcome. |
+| `private_stat` | [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L378) | Check that a state file's stat data meets private ownership and mode requirements. |
+| `check` | [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L540) | Lock the state directory, run the check and record its outcome. |
 | `good` | [`valid_agent_result`](../../tests/fixtures/protocol_watch/helpers.odin#L6) | Return a valid no-action result from a synthetic review agent. |
 | `args_for` | [`schedule_options_for_test`](../../tests/fixtures/protocol_watch/helpers.odin#L14) | Construct a schedule rooted in the temporary test directory. |
 

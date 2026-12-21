@@ -48,11 +48,17 @@ jobs:
           (cd "$RUNNER_TEMP" && printf '%s  %s\n' "$digest" "$asset" | sha256sum --strict -c -)
           chmod +x "$RUNNER_TEMP/$asset"
       - name: Scan and assess bounded public upstream changes
+        id: scan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: >-
           "$RUNNER_TEMP/protocol-watch-linux-amd64" ci
           --manifest "$WATCHER_MANIFEST"
           --state-dir "$RUNNER_TEMP/protocol-state"
           --output-dir "$RUNNER_TEMP/protocol-report"
+      - name: Show why the scan failed
+        if: failure() && steps.scan.outcome == 'failure'
+        run: cat "$RUNNER_TEMP/protocol-state/last_attempt.json"
       - name: Track only new actionable tasks or investigation spikes
         env:
           LINEAR_API: ${{ secrets.LINEAR_API }}

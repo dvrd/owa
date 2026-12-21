@@ -352,7 +352,7 @@ transport_bounds_missing_http_and_redacted_auth :: proc(t: ^testing.T) {
 	_, present, failure = fetch_peer(t, "HTTP/1.1 404 Missing\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 	testing.expect(t, failure == nil && !present)
 	_, _, failure = fetch_peer(t, "HTTP/1.1 500 Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-	testing.expect(t, failure == w.Failure("UPSTREAM_HTTP_FAILED"))
+	testing.expect(t, failure == w.Failure("UPSTREAM_HTTP_FAILED_500"))
 	_, _, failure = fetch_peer(t, "HTTP/1.1 200 OK\r\nContent-Length: 5000000\r\nConnection: close\r\n\r\n")
 	testing.expect(t, failure == w.Failure("UPSTREAM_OVERSIZED"))
 	network := w.Network {
@@ -361,6 +361,53 @@ transport_bounds_missing_http_and_redacted_auth :: proc(t: ^testing.T) {
 
 	_, failure = w.linear_transport(&network, "query", w.object())
 	testing.expect(t, failure == w.Failure("LINEAR_CREDENTIAL_MISSING"))
+}
+
+@(test)
+transport_authorizes_only_github_api :: proc(t: ^testing.T) {
+	arena := test_fixtures.setup_arena()
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+
+	for authorized in ([]bool{true, false}) {
+		peer := Peer {
+			response = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+		}
+
+		listener, error := net.listen_tcp({net.IP4_Loopback, 0})
+		assert(error == nil)
+		peer.listener = listener
+		_ = net.set_option(listener, .Receive_Timeout, 3 * time.Second)
+		endpoint, bound := net.bound_endpoint(listener)
+		assert(bound == .None)
+		worker := thread.create_and_start_with_poly_data(&peer, serve)
+		base := fmt.aprintf("http://127.0.0.1:%d/", endpoint.port)
+
+		network := w.Network {
+			github_token   = "synthetic-loopback-only",
+			github_url     = w.concatenate_strings(base, "api/"),
+			allow_loopback = true,
+		}
+
+		path := "api/head" if authorized else "raw/file"
+		_, _, failure := w.transport(&network, w.concatenate_strings(base, path), 2 * time.Second)
+		thread.join(worker)
+		thread.destroy(worker)
+		net.close(listener)
+
+		request := string(peer.request[:max(peer.n, 0)])
+		testing.expect(t, failure == w.Failure("UPSTREAM_HTTP_FAILED_403"))
+		testing.expect(t, len(request) > 0)
+		testing.expect_value(t, strings.contains(request, "Bearer synthetic-loopback-only"), authorized)
+	}
+
+	network := w.Network {
+		github_token = "private-secret\r\ninjected",
+	}
+
+	_, _, failure := w.transport(&network, "https://api.github.com/repos/a/b", time.Second)
+	testing.expect(t, failure == w.Failure("GITHUB_CREDENTIAL_INVALID"))
 }
 
 @(test)

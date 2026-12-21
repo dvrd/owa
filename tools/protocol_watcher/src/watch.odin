@@ -3,6 +3,7 @@ package protocol_watch
 import "core:slice"
 import "core:c"
 import j "core:encoding/json"
+import "core:fmt"
 import "core:strings"
 import p "core:sys/posix"
 import "core:time"
@@ -22,8 +23,28 @@ foreign libc {
 
 Fetch :: proc(data: rawptr, url: string, timeout: time.Duration) -> (bytes: []u8, present: bool, failure: Failure)
 Network :: struct {
-	linear_key, linear_url: string,
-	allow_loopback:         bool,
+	linear_key, linear_url:   string,
+	github_token, github_url: string,
+	allow_loopback:           bool,
+}
+
+// The token goes only to the GitHub API. Raw file downloads stay anonymous.
+github_token_for_url :: proc(network: ^Network, url: string) -> string {
+	if network == nil {
+		return ""
+	}
+
+	prefix := "https://api.github.com/"
+
+	if network.allow_loopback && strings.has_prefix(network.github_url, "http://127.0.0.1:") {
+		prefix = network.github_url
+	}
+
+	if !strings.has_prefix(url, prefix) {
+		return ""
+	}
+
+	return strings.trim_space(network.github_token)
 }
 
 transport :: proc(
@@ -45,12 +66,21 @@ transport :: proc(
 		config.allow_http = (cast(^Network)data).allow_loopback
 	}
 
+	headers := make([dynamic]surf.Header)
+	defer delete(headers)
+
+	append(&headers, surf.Header{"User-Agent", "webtools-whatsapp-protocol-watch"})
+
+	if token := github_token_for_url(cast(^Network)data, url); token != "" {
+		if len(token) > 4096 || strings.contains_any(token, "\r\n") {
+			return nil, false, "GITHUB_CREDENTIAL_INVALID"
+		}
+
+		append(&headers, surf.Header{"Authorization", concatenate_strings("Bearer ", token)})
+	}
+
 	response, error := surf.execute(
-		surf.Request {
-			method = .GET,
-			url = url,
-			headers = []surf.Header{{"User-Agent", "webtools-whatsapp-protocol-watch"}},
-		},
+		surf.Request{method = .GET, url = url, headers = headers[:]},
 		config,
 	)
 	if error.cause != nil {
@@ -71,7 +101,7 @@ transport :: proc(
 	}
 
 	if int(response.status) < 200 || int(response.status) >= 300 {
-		return nil, false, "UPSTREAM_HTTP_FAILED"
+		return nil, false, fmt.aprintf("UPSTREAM_HTTP_FAILED_%d", int(response.status))
 	}
 
 	return slice.clone(response.body), true, nil
@@ -222,7 +252,8 @@ observe :: proc(manifest: Value, config: Observation) -> (observed: Value, failu
 			return null(), "UPSTREAM_HEAD_MISSING"
 		}
 
-		head_value, parse_error := decode(head_bytes); head := str(get(head_value, "sha"))
+		// A commit response carries its diff, so a large merge exceeds MAX_REPORT.
+		head_value, parse_error := decode(head_bytes, MAX_BYTES); head := str(get(head_value, "sha"))
 		if parse_error != "" || !hex_valid(head, 40) {
 			return null(), "UPSTREAM_HEAD_INVALID"
 		}
