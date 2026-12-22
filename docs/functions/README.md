@@ -23,7 +23,7 @@ Unit tests are `tests/unit/<file>_test.odin`. Watcher tests are `tests/unit/prot
 
 ## Publishing the protocol watcher
 
-Commit the watcher changes, then run `task protocol:publish`. It uses local Odin and shared packages, Zig to link for Linux x86-64, and an authenticated GitHub CLI with release access to `dvrd/owa`. It builds the committed source in a temporary directory and pushes a release tag pointing at that commit. After verifying the published binary, it writes the SHA-256 and source commit to `tools/protocol_watcher/linux-amd64.sha256`. Commit that file to select the release for CI. The daily workflow uses the checksum to select and verify the binary before running the upstream scan and Linear tracking.
+Merging `develop` into `main` publishes the watcher when it changed. See [Protocol watcher](../releases.md#protocol-watcher). `task protocol:build -- /path/to/output` builds it locally for the host from the locked packages, with `ODIN` at the revision in `ODIN_VERSION`.
 
 ## Naming review
 

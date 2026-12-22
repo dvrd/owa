@@ -23,3 +23,7 @@ Leave a blank line after every complete `defer` statement, including between con
 # Checks
 
 Run the locked suite with `task check`. `task check:local` uses the local compiler and local shared packages. The commands and test paths are in [Running checks](docs/functions/README.md#running-checks).
+
+# Releases
+
+`develop` merges to `main` by pull request, as a merge commit with GitHub's default subject (`gh pr merge N --merge`). A squash, a rebase or an edited subject publishes nothing. The merge publishes the owa release and its tag, and the protocol watcher when it changed (`.github/workflows/release.yml`, the same flow as saba and surf). Commit subjects determine the version. Never tag or publish by hand. See [Publishing owa](docs/releases.md).

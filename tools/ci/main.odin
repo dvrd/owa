@@ -212,8 +212,9 @@ report :: proc(output: string) -> os.Error {
 	return nil
 }
 
-check :: proc(args: []string = nil) -> os.Error {
-	compiler := os.get_env("ODIN", context.allocator)
+// Verify the compiler revision and install the locked packages below work.
+locked_toolchain :: proc(work: string) -> (compiler, shared: string, failure: os.Error) {
+	compiler = os.get_env("ODIN", context.allocator)
 	if compiler == "" {
 		compiler = "odin"
 	}
@@ -222,7 +223,7 @@ check :: proc(args: []string = nil) -> os.Error {
 	pin := strings.trim_space(string(pin_bytes))
 	state, version, _, err := os.process_exec({command = {compiler, "version"}}, context.allocator)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 
 	label := strings.trim_space(string(version))
@@ -234,29 +235,26 @@ check :: proc(args: []string = nil) -> os.Error {
 	   len(revision) < 7 ||
 	   !strings.has_prefix(pin, revision) {
 		fmt.eprintln("Expected Odin revision", pin, "found", strings.trim_space(string(version)))
-		return .Invalid_File
+		return "", "", .Invalid_File
 	}
 
 	bytes := os.read_entire_file(".krs/packages.json", context.allocator) or_return
 	lock: Lock
 	if json.unmarshal(bytes, &lock) != nil || lock.format != 1 || len(lock.packages) == 0 {
-		return .Invalid_File
+		return "", "", .Invalid_File
 	}
-
-	work := os.make_directory_temp("", "owa-locked-*", context.allocator) or_return
-	defer os.remove_all(work)
 
 	os.chmod(work, {.Read_User, .Write_User, .Execute_User}) or_return
 
 	sdk := fmt.aprintf("%s/sdk", work)
-	shared := fmt.aprintf("%s/shared", sdk)
+	shared = fmt.aprintf("%s/shared", sdk)
 	os.make_directory_all(shared) or_return
 
 	mirror := os.get_env("OWA_LOCKED_SHARED", context.allocator)
 	repositories := os.get_env("OWA_LOCKED_REPOS", context.allocator)
 	for pkg in lock.packages {
 		if pkg.name == "" || strings.index_any(pkg.name, "/\\.") >= 0 {
-			return .Invalid_File
+			return "", "", .Invalid_File
 		}
 
 		if mirror == "" {
@@ -266,6 +264,14 @@ check :: proc(args: []string = nil) -> os.Error {
 		verify_package(pkg, shared, mirror) or_return
 	}
 
+	return compiler, shared, nil
+}
+
+check :: proc(args: []string = nil) -> os.Error {
+	work := os.make_directory_temp("", "owa-locked-*", context.allocator) or_return
+	defer os.remove_all(work)
+
+	compiler, shared := locked_toolchain(work) or_return
 	root := os.get_working_directory(context.allocator) or_return
 	os.symlink(fmt.aprintf("%s/src", root), fmt.aprintf("%s/whatsapp", shared)) or_return
 	os.set_env("WEBTOOLS_SHARED", shared) or_return
@@ -308,8 +314,8 @@ dispatch :: proc(args: []string) -> os.Error {
 		return run({"git", "config", "--local", "core.hooksPath", ".githooks"})
 
 
-	case "publish":
-		return publish()
+	case "build-watcher":
+		return build_watcher(args[1:])
 	}
 
 	fmt.eprintln("Unknown CI command:", args[0])

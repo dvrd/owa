@@ -73,6 +73,14 @@ jobs:
             echo "Verification failed. Reproduce locally with task check:locked for full diagnostics."
             exit 1
           fi
+      - name: Build the protocol watcher as the release does
+        working-directory: owa
+        run: |
+          export ODIN="$GITHUB_WORKSPACE/compiler/odin" OWA_LOCKED_REPOS="$GITHUB_WORKSPACE/deps"
+          task protocol:build -- "$RUNNER_TEMP/protocol-watch-linux-amd64"
+          # Without arguments the command refuses to run. This proves the binary starts.
+          output=$("$RUNNER_TEMP/protocol-watch-linux-amd64" schedule-plist || true)
+          [[ "$output" == *'"reason":"STATE_PATH_INVALID"'* ]]
       - name: Upload test log
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
