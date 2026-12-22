@@ -37,7 +37,7 @@ tasks:
     cmds:
       - '{{.CI}} test {{.CLI_ARGS}}'
 
-  protocol:publish:
-    desc: Build the Linux watcher, publish it to GitHub Releases and update its workflow checksum
+  protocol:build:
+    desc: Build the protocol watcher from the locked dependencies into the given path
     cmds:
-      - '{{.CI}} publish'
+      - '{{.CI}} build-watcher {{.CLI_ARGS}}'

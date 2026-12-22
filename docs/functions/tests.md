@@ -37,7 +37,7 @@
 | [tests/e2e/encrypted_recovery/socket_tcp.odin](#file-tests-e2e-encrypted-recovery-socket-tcp-odin) | 6 |
 | [tests/e2e/loopback/loopback.odin](#file-tests-e2e-loopback-loopback-odin) | 6 |
 | [tests/e2e/loopback_noise/handshake_test.odin](#file-tests-e2e-loopback-noise-handshake-test-odin) | 8 |
-| [tests/e2e/protocol_watch/integration_test.odin](#file-tests-e2e-protocol-watch-integration-test-odin) | 17 |
+| [tests/e2e/protocol_watch/integration_test.odin](#file-tests-e2e-protocol-watch-integration-test-odin) | 18 |
 | [tests/e2e/protocol_watch/schedule_test.odin](#file-tests-e2e-protocol-watch-schedule-test-odin) | 10 |
 | [tests/e2e/recovery_campaign/main.odin](#file-tests-e2e-recovery-campaign-main-odin) | 12 |
 | [tests/e2e/recovery_campaign/recovery_test.odin](#file-tests-e2e-recovery-campaign-recovery-test-odin) | 2 |
@@ -63,7 +63,7 @@
 | [tests/unit/protocol_watcher/tracker_test.odin](#file-tests-unit-protocol-watcher-tracker-test-odin) | 73 |
 | [tests/unit/protocol_watcher/triage_test.odin](#file-tests-unit-protocol-watcher-triage-test-odin) | 25 |
 | [tests/unit/protocol_watcher/value_test.odin](#file-tests-unit-protocol-watcher-value-test-odin) | 1 |
-| [tests/unit/protocol_watcher/watch_test.odin](#file-tests-unit-protocol-watcher-watch-test-odin) | 9 |
+| [tests/unit/protocol_watcher/watch_test.odin](#file-tests-unit-protocol-watcher-watch-test-odin) | 11 |
 
 <a id="file-taskfile-yml"></a>
 
@@ -530,7 +530,8 @@
 | [`fetch_peer`](../../tests/e2e/protocol_watch/integration_test.odin#L301) | Start the fixture listener and run the fetch against it. |
 | [`watch_redirect_never_followed`](../../tests/e2e/protocol_watch/integration_test.odin#L333) | Return an HTTP redirect and verify the fetch stops at the original endpoint. |
 | [`transport_bounds_missing_http_and_redacted_auth`](../../tests/e2e/protocol_watch/integration_test.odin#L345) | Check the response-size, missing-file, HTTP error and authorization-redaction paths. |
-| [`linear_owned_http_redacts_and_refuses_redirect`](../../tests/e2e/protocol_watch/integration_test.odin#L367) | Run the Linear transport against a controlled endpoint and verify redirect handling and secret redaction. |
+| [`transport_authorizes_only_github_api`](../../tests/e2e/protocol_watch/integration_test.odin#L367) | Check the authorization header and reported status over a local connection, and reject a malformed token. |
+| [`linear_owned_http_redacts_and_refuses_redirect`](../../tests/e2e/protocol_watch/integration_test.odin#L414) | Run the Linear transport against a controlled endpoint and verify redirect handling and secret redaction. |
 
 <a id="file-tests-e2e-protocol-watch-schedule-test-odin"></a>
 
@@ -1036,9 +1037,11 @@
 | [`watch_removal_visible`](../../tests/unit/protocol_watcher/watch_test.odin#L85) | Remove a monitored file and inspect the reported change. |
 | [`watch_failed_fetch_preserves_success`](../../tests/unit/protocol_watcher/watch_test.odin#L116) | Fail a fetch after a good run and compare the last successful observation. |
 | [`watch_invalid_head_missing_path_budget`](../../tests/unit/protocol_watcher/watch_test.odin#L148) | Reject an invalid head, a missing path and an exhausted observation budget. |
-| [`watch_private_state_and_parallel_owner`](../../tests/unit/protocol_watcher/watch_test.odin#L178) | Exercise private state permissions and concurrent lock ownership. |
-| [`watch_manifest_rejects_untrusted_sources`](../../tests/unit/protocol_watcher/watch_test.odin#L215) | Reject a manifest naming an untrusted repository. |
-| [`watch_version_never_falls_back`](../../tests/unit/protocol_watcher/watch_test.odin#L245) | Require valid upstream version data when processing the version feed. |
+| [`watch_head_accepts_large_commit_response`](../../tests/unit/protocol_watcher/watch_test.odin#L178) | Read the head commit from a response larger than the report limit. |
+| [`watch_github_token_only_reaches_api`](../../tests/unit/protocol_watcher/watch_test.odin#L203) | Withhold the GitHub token from every host except the API. |
+| [`watch_private_state_and_parallel_owner`](../../tests/unit/protocol_watcher/watch_test.odin#L223) | Exercise private state permissions and concurrent lock ownership. |
+| [`watch_manifest_rejects_untrusted_sources`](../../tests/unit/protocol_watcher/watch_test.odin#L260) | Reject a manifest naming an untrusted repository. |
+| [`watch_version_never_falls_back`](../../tests/unit/protocol_watcher/watch_test.odin#L290) | Require valid upstream version data when processing the version feed. |
 
 <a id="file-tests-unit-media-http-pool-test-odin"></a>
 

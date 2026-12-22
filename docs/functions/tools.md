@@ -13,7 +13,7 @@
 | [tools/protocol_watcher/src/tracker.odin](#file-tools-protocol-watcher-src-tracker-odin) | 32 |
 | [tools/protocol_watcher/src/triage.odin](#file-tools-protocol-watcher-src-triage-odin) | 20 |
 | [tools/protocol_watcher/src/value.odin](#file-tools-protocol-watcher-src-value-odin) | 36 |
-| [tools/protocol_watcher/src/watch.odin](#file-tools-protocol-watcher-src-watch-odin) | 15 |
+| [tools/protocol_watcher/src/watch.odin](#file-tools-protocol-watcher-src-watch-odin) | 16 |
 
 <a id="file-tools-protocol-watcher-src-main-odin"></a>
 
@@ -25,10 +25,10 @@
 | [`arg`](../../tools/protocol_watcher/src/main.odin#L25) | Get a named CLI option or its fallback value. |
 | [`parse_option_pairs`](../../tools/protocol_watcher/src/main.odin#L30) | Parse unique option/value pairs into a JSON object. |
 | [`load_source_manifest`](../../tools/protocol_watcher/src/main.odin#L45) | Load the configured or default upstream manifest. |
-| [`public_scan`](../../tools/protocol_watcher/src/main.odin#L60) | Run the release scan against the supplied manifest and state directory. |
-| [`append_to_env_named_file`](../../tools/protocol_watcher/src/main.odin#L77) | Append output to the file named by a CI environment variable. |
-| [`execute`](../../tools/protocol_watcher/src/main.odin#L88) | Validate command options and dispatch the requested watcher operation. |
-| [`main`](../../tools/protocol_watcher/src/main.odin#L253) | Run the protocol-watch CLI and emit its machine-readable result. |
+| [`public_scan`](../../tools/protocol_watcher/src/main.odin#L65) | Run the release scan against the supplied manifest and state directory. |
+| [`append_to_env_named_file`](../../tools/protocol_watcher/src/main.odin#L83) | Append output to the file named by a CI environment variable. |
+| [`execute`](../../tools/protocol_watcher/src/main.odin#L94) | Validate command options and dispatch the requested watcher operation. |
+| [`main`](../../tools/protocol_watcher/src/main.odin#L266) | Run the protocol-watch CLI and emit its machine-readable result. |
 
 <a id="file-tools-protocol-watcher-src-release-odin"></a>
 
@@ -180,21 +180,22 @@
 
 | Function | Behavior |
 |---|---|
-| [`native_flock`](../../tools/protocol_watcher/src/watch.odin#L19) | Call the native advisory file lock operation. |
-| [`transport`](../../tools/protocol_watcher/src/watch.odin#L29) | Fetch upstream bytes through a bounded HTTP request. |
-| [`linear_transport`](../../tools/protocol_watcher/src/watch.odin#L80) | Send a bounded authenticated GraphQL request to Linear. |
-| [`file_digest`](../../tools/protocol_watcher/src/watch.odin#L146) | Describe a file's presence, length and SHA-256 digest. |
-| [`version_decode`](../../tools/protocol_watcher/src/watch.odin#L154) | Decode the version tuple from an upstream version document. |
-| [`bounded_get`](../../tools/protocol_watcher/src/watch.odin#L182) | Fetch a URL within the remaining observation deadline. |
-| [`observe`](../../tools/protocol_watcher/src/watch.odin#L192) | Collect current and reference file digests for monitored sources. |
-| [`compare`](../../tools/protocol_watcher/src/watch.odin#L308) | Compare observations to identify changed files. |
-| [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L347) | Check that a state file's stat data meets private ownership and mode requirements. |
-| [`private_file`](../../tools/protocol_watcher/src/watch.odin#L357) | Check an on-disk state file's type, ownership and permissions. |
-| [`locked_state`](../../tools/protocol_watcher/src/watch.odin#L367) | Open and exclusively lock the protocol watch state directory. |
-| [`atomic_bytes`](../../tools/protocol_watcher/src/watch.odin#L405) | Atomically replace a report or state file with the supplied bytes. |
-| [`atomic_json`](../../tools/protocol_watcher/src/watch.odin#L466) | Encode JSON and atomically persist it. |
-| [`check_unlocked`](../../tools/protocol_watcher/src/watch.odin#L476) | Collect, compare and persist observations while holding the state lock. |
-| [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L509) | Lock the state directory, run the check and record its outcome. |
+| [`native_flock`](../../tools/protocol_watcher/src/watch.odin#L21) | Call the native advisory file lock operation. |
+| [`github_token_for_url`](../../tools/protocol_watcher/src/watch.odin#L32) | Select the GitHub token for API URLs and nothing for any other host. |
+| [`transport`](../../tools/protocol_watcher/src/watch.odin#L50) | Fetch upstream bytes through a bounded HTTP request. |
+| [`linear_transport`](../../tools/protocol_watcher/src/watch.odin#L110) | Send a bounded authenticated GraphQL request to Linear. |
+| [`file_digest`](../../tools/protocol_watcher/src/watch.odin#L176) | Describe a file's presence, length and SHA-256 digest. |
+| [`version_decode`](../../tools/protocol_watcher/src/watch.odin#L184) | Decode the version tuple from an upstream version document. |
+| [`bounded_get`](../../tools/protocol_watcher/src/watch.odin#L212) | Fetch a URL within the remaining observation deadline. |
+| [`observe`](../../tools/protocol_watcher/src/watch.odin#L222) | Collect current and reference file digests for monitored sources. |
+| [`compare`](../../tools/protocol_watcher/src/watch.odin#L339) | Compare observations to identify changed files. |
+| [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L378) | Check that a state file's stat data meets private ownership and mode requirements. |
+| [`private_file`](../../tools/protocol_watcher/src/watch.odin#L388) | Check an on-disk state file's type, ownership and permissions. |
+| [`locked_state`](../../tools/protocol_watcher/src/watch.odin#L398) | Open and exclusively lock the protocol watch state directory. |
+| [`atomic_bytes`](../../tools/protocol_watcher/src/watch.odin#L436) | Atomically replace a report or state file with the supplied bytes. |
+| [`atomic_json`](../../tools/protocol_watcher/src/watch.odin#L497) | Encode JSON and atomically persist it. |
+| [`check_unlocked`](../../tools/protocol_watcher/src/watch.odin#L507) | Collect, compare and persist observations while holding the state lock. |
+| [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L540) | Lock the state directory, run the check and record its outcome. |
 
 <a id="file-tools-ci"></a>
 

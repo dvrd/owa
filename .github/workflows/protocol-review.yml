@@ -4,12 +4,6 @@ on:
   schedule:
     - cron: '0 15 * * *' # 09:00 America/Mexico_City (UTC-6)
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/protocol-review.yml'
-      - 'tools/protocol_watcher/linux-amd64.sha256'
-      - 'tools/protocol_watcher/sources.json'
 
 permissions:
   contents: read
@@ -26,33 +20,28 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+          ref: main
           persist-credentials: false
       - name: Download and verify the released protocol watcher
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          watcher=tools/protocol_watcher
-          if [[ ! -f "$watcher/linux-amd64.sha256" ]]; then watcher=tools/protocol_watch; fi
-          pin=$watcher/linux-amd64.sha256
-          read -r digest asset < "$pin"
-          tag="protocol-watch-${digest:0:16}"
-          source=$(sed -n 's/^# source //p' "$pin")
-          if [[ -n "$source" ]]; then
-            [[ "$source" =~ ^[0-9a-f]{40}$ ]]
-            tag="protocol-watch-$source-${digest:0:16}"
-            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" == "$source" ]]
-          fi
-          echo "WATCHER_MANIFEST=$watcher/sources.json" >> "$GITHUB_ENV"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$RUNNER_TEMP"
-          (cd "$RUNNER_TEMP" && printf '%s  %s\n' "$digest" "$asset" | sha256sum --strict -c -)
-          chmod +x "$RUNNER_TEMP/$asset"
+          tag=$(.github/watcher-tag.sh)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'protocol-watch-linux-amd64*' --dir "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && sha256sum --strict -c protocol-watch-linux-amd64.sha256)
+          chmod +x "$RUNNER_TEMP/protocol-watch-linux-amd64"
       - name: Scan and assess bounded public upstream changes
+        id: scan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: >-
           "$RUNNER_TEMP/protocol-watch-linux-amd64" ci
-          --manifest "$WATCHER_MANIFEST"
+          --manifest tools/protocol_watcher/sources.json
           --state-dir "$RUNNER_TEMP/protocol-state"
           --output-dir "$RUNNER_TEMP/protocol-report"
+      - name: Show why the scan failed
+        if: failure() && steps.scan.outcome == 'failure'
+        run: cat "$RUNNER_TEMP/protocol-state/last_attempt.json"
       - name: Track only new actionable tasks or investigation spikes
         env:
           LINEAR_API: ${{ secrets.LINEAR_API }}

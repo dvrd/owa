@@ -57,6 +57,11 @@ load_source_manifest :: proc(options: Value) -> (value: Value, failure: Failure)
 	return manifest_read(data)
 }
 
+Public_Scan :: struct {
+	manifest: Value,
+	network:  Network,
+}
+
 public_scan :: proc(
 	data: rawptr,
 	state, approved: string,
@@ -64,14 +69,15 @@ public_scan :: proc(
 	value: Value,
 	failure: Failure,
 ) {
-	original := cast(^Value)data
+	input := cast(^Public_Scan)data
 
 	settings := Observation {
+		data              = &input.network,
 		root              = library_root(),
 		approved_contract = approved,
 	}
 
-	return check_upstream_changes(original^, state, settings)
+	return check_upstream_changes(input.manifest, state, settings)
 }
 
 append_to_env_named_file :: proc(name, value: string) {
@@ -141,12 +147,19 @@ execute :: proc(
 		return result, 3 if str(get(result, "status")) == "REVIEW_REQUIRED" else 0, nil
 	case "ci":
 		source := load_source_manifest(opts) or_return
+		token, _ := os.lookup_env("GITHUB_TOKEN", context.allocator)
+
+		input := Public_Scan {
+			manifest = source,
+			network = Network{github_token = token},
+		}
+
 		result = ci_prepare(
 			state,
 			arg(opts, "--output-dir"),
 			approved,
 			public_scan,
-			&source,
+			&input,
 		) or_return
 
 		append_to_env_named_file("GITHUB_OUTPUT", concatenate_strings("status=", str(get(result, "status")), "\n"))
