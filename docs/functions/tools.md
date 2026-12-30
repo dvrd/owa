@@ -137,42 +137,42 @@
 
 | Function | Behavior |
 |---|---|
-| [`text`](../../tools/protocol_watcher/src/value.odin#L35) | Construct a JSON string value. |
-| [`number`](../../tools/protocol_watcher/src/value.odin#L39) | Construct a JSON integer value. |
-| [`boolean`](../../tools/protocol_watcher/src/value.odin#L43) | Construct a JSON boolean value. |
-| [`null`](../../tools/protocol_watcher/src/value.odin#L47) | Construct the JSON null value. |
-| [`object`](../../tools/protocol_watcher/src/value.odin#L51) | Construct a JSON object from key/value pairs. |
-| [`array`](../../tools/protocol_watcher/src/value.odin#L61) | Construct a JSON array from supplied values. |
-| [`string_array`](../../tools/protocol_watcher/src/value.odin#L67) | Convert a string slice to a JSON array. |
-| [`get`](../../tools/protocol_watcher/src/value.odin#L77) | Look up a field of a JSON object. |
-| [`put`](../../tools/protocol_watcher/src/value.odin#L87) | Assign a field of a JSON object. |
-| [`str`](../../tools/protocol_watcher/src/value.odin#L94) | Extract a JSON string value. |
-| [`integer`](../../tools/protocol_watcher/src/value.odin#L102) | Extract a JSON integer and report success. |
-| [`json_boolean_equals`](../../tools/protocol_watcher/src/value.odin#L110) | Check whether a JSON boolean equals the expected value. |
-| [`items`](../../tools/protocol_watcher/src/value.odin#L118) | Return the members of a JSON array. |
-| [`keys`](../../tools/protocol_watcher/src/value.odin#L126) | Return the JSON object’s field names in sorted order. |
-| [`has_exact_object_fields`](../../tools/protocol_watcher/src/value.odin#L143) | Check that an object has exactly the expected fields. |
-| [`hex_valid`](../../tools/protocol_watcher/src/value.odin#L159) | Validate a fixed-length lowercase hexadecimal string. |
-| [`path_valid`](../../tools/protocol_watcher/src/value.odin#L167) | Validate a relative upstream repository path. |
-| [`sha256`](../../tools/protocol_watcher/src/value.odin#L185) | Return the SHA-256 digest of bytes as hexadecimal text. |
-| [`digest`](../../tools/protocol_watcher/src/value.odin#L191) | Build a JSON digest description for present or missing content. |
-| [`quote`](../../tools/protocol_watcher/src/value.odin#L199) | Write an escaped JSON string to the builder. |
-| [`encode_value`](../../tools/protocol_watcher/src/value.odin#L235) | Append the representation of one nested JSON value. |
-| [`encode`](../../tools/protocol_watcher/src/value.odin#L294) | Serialize a JSON value with the requested spacing. |
-| [`equal`](../../tools/protocol_watcher/src/value.odin#L304) | Compare two JSON values by their canonical representations. |
-| [`decode`](../../tools/protocol_watcher/src/value.odin#L308) | Parse bounded JSON and validate its token structure. |
-| [`read_file`](../../tools/protocol_watcher/src/value.odin#L365) | Read a file within a maximum byte count. |
-| [`replace`](../../tools/protocol_watcher/src/value.odin#L403) | Replace occurrences of a substring in text. |
-| [`has_required_and_allowed_fields`](../../tools/protocol_watcher/src/value.odin#L409) | Check required and optional JSON object fields. |
-| [`join`](../../tools/protocol_watcher/src/value.odin#L431) | Join two filesystem path components. |
-| [`text_limit`](../../tools/protocol_watcher/src/value.odin#L439) | Check that a JSON string's length falls within the given limits. |
-| [`is_project_actions_run_url`](../../tools/protocol_watcher/src/value.odin#L451) | Validate the exact GitHub Actions run URL for the monitored repository. |
-| [`stable_uuid`](../../tools/protocol_watcher/src/value.odin#L461) | Derive a deterministic UUID from a seed. |
-| [`stable_id`](../../tools/protocol_watcher/src/value.odin#L478) | Derive a stable identifier from a namespace and structured values. |
-| [`change_identity`](../../tools/protocol_watcher/src/value.odin#L482) | Derive a change ID from the repository, path and two file digests. |
-| [`coverage_object`](../../tools/protocol_watcher/src/value.odin#L495) | Create the initial coverage object for review findings. |
-| [`parse_tokens`](../../tools/protocol_watcher/src/value.odin#L499) | Recursively build a JSON value from bounded parser tokens. |
-| [`unicode_prefix`](../../tools/protocol_watcher/src/value.odin#L592) | Return a prefix containing at most the requested number of Unicode characters. |
+| [`text`](../../tools/protocol_watcher/src/value.odin#L37) | Construct a JSON string value. |
+| [`number`](../../tools/protocol_watcher/src/value.odin#L41) | Construct a JSON integer value. |
+| [`boolean`](../../tools/protocol_watcher/src/value.odin#L45) | Construct a JSON boolean value. |
+| [`null`](../../tools/protocol_watcher/src/value.odin#L49) | Construct the JSON null value. |
+| [`object`](../../tools/protocol_watcher/src/value.odin#L53) | Construct a JSON object from key/value pairs. |
+| [`array`](../../tools/protocol_watcher/src/value.odin#L63) | Construct a JSON array from supplied values. |
+| [`string_array`](../../tools/protocol_watcher/src/value.odin#L69) | Convert a string slice to a JSON array. |
+| [`get`](../../tools/protocol_watcher/src/value.odin#L79) | Look up a field of a JSON object. |
+| [`put`](../../tools/protocol_watcher/src/value.odin#L89) | Assign a field of a JSON object. |
+| [`str`](../../tools/protocol_watcher/src/value.odin#L96) | Extract a JSON string value. |
+| [`integer`](../../tools/protocol_watcher/src/value.odin#L104) | Extract a JSON integer and report success. |
+| [`json_boolean_equals`](../../tools/protocol_watcher/src/value.odin#L112) | Check whether a JSON boolean equals the expected value. |
+| [`items`](../../tools/protocol_watcher/src/value.odin#L120) | Return the members of a JSON array. |
+| [`keys`](../../tools/protocol_watcher/src/value.odin#L128) | Return the JSON object’s field names in sorted order. |
+| [`has_exact_object_fields`](../../tools/protocol_watcher/src/value.odin#L145) | Check that an object has exactly the expected fields. |
+| [`hex_valid`](../../tools/protocol_watcher/src/value.odin#L161) | Validate a fixed-length lowercase hexadecimal string. |
+| [`path_valid`](../../tools/protocol_watcher/src/value.odin#L169) | Validate a relative upstream repository path. |
+| [`sha256`](../../tools/protocol_watcher/src/value.odin#L187) | Return the SHA-256 digest of bytes as hexadecimal text. |
+| [`digest`](../../tools/protocol_watcher/src/value.odin#L193) | Build a JSON digest description for present or missing content. |
+| [`quote`](../../tools/protocol_watcher/src/value.odin#L201) | Write an escaped JSON string to the builder. |
+| [`encode_value`](../../tools/protocol_watcher/src/value.odin#L237) | Append the representation of one nested JSON value. |
+| [`encode`](../../tools/protocol_watcher/src/value.odin#L296) | Serialize a JSON value with the requested spacing. |
+| [`equal`](../../tools/protocol_watcher/src/value.odin#L306) | Compare two JSON values by their canonical representations. |
+| [`decode`](../../tools/protocol_watcher/src/value.odin#L310) | Parse bounded JSON and validate its token structure. |
+| [`read_file`](../../tools/protocol_watcher/src/value.odin#L367) | Read a file within a maximum byte count. |
+| [`replace`](../../tools/protocol_watcher/src/value.odin#L405) | Replace occurrences of a substring in text. |
+| [`has_required_and_allowed_fields`](../../tools/protocol_watcher/src/value.odin#L411) | Check required and optional JSON object fields. |
+| [`join`](../../tools/protocol_watcher/src/value.odin#L433) | Join two filesystem path components. |
+| [`text_limit`](../../tools/protocol_watcher/src/value.odin#L441) | Check that a JSON string's length falls within the given limits. |
+| [`is_project_actions_run_url`](../../tools/protocol_watcher/src/value.odin#L453) | Validate the exact GitHub Actions run URL for the monitored repository. |
+| [`stable_uuid`](../../tools/protocol_watcher/src/value.odin#L463) | Derive a deterministic UUID from a seed. |
+| [`stable_id`](../../tools/protocol_watcher/src/value.odin#L480) | Derive a stable identifier from a namespace and structured values. |
+| [`change_identity`](../../tools/protocol_watcher/src/value.odin#L484) | Derive a change ID from the repository, path and two file digests. |
+| [`coverage_object`](../../tools/protocol_watcher/src/value.odin#L497) | Create the initial coverage object for review findings. |
+| [`parse_tokens`](../../tools/protocol_watcher/src/value.odin#L501) | Recursively build a JSON value from bounded parser tokens. |
+| [`unicode_prefix`](../../tools/protocol_watcher/src/value.odin#L594) | Return a prefix containing at most the requested number of Unicode characters. |
 
 <a id="file-tools-protocol-watcher-src-watch-odin"></a>
 

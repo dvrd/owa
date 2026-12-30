@@ -985,6 +985,8 @@
 | [`tracker_earlier_baseline_findings_stay_history`](../../tests/unit/protocol_watcher/tracker_test.odin#L700) | Accept findings from an earlier reference commit or a retired path without judging them by the current owner map. |
 | [`tracker_earlier_baseline_findings_keep_structure`](../../tests/unit/protocol_watcher/tracker_test.odin#L734) | Reject earlier-baseline findings with a foreign repository, a NO_ACTION kind or a malformed commit. |
 | [`tracker_current_baseline_findings_follow_owner_map`](../../tests/unit/protocol_watcher/tracker_test.odin#L755) | Keep rejecting current-baseline findings whose targets the owner map does not list. |
+| [`large_response`](../../tests/unit/protocol_watcher/tracker_test.odin#L774) | Answer every Linear request with the same large text. |
+| [`tracker_responses_are_bounded_together_above_one_report`](../../tests/unit/protocol_watcher/tracker_test.odin#L779) | Read more than one report in total and stop at the limit of the whole run. |
 
 ## tests/unit/protocol_watcher/triage_test.odin
 

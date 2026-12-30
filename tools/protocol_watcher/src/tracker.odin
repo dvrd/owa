@@ -69,7 +69,7 @@ api_call :: proc(api: ^API, query: string, variables: Value) -> (value: Value, f
 
 	api.bytes += len(encoded)
 
-	if api.bytes > MAX_REPORT {
+	if len(encoded) > MAX_REPORT || api.bytes > MAX_LINEAR_BYTES {
 		return null(), "LINEAR_SCAN_BOUND"
 	}
 
