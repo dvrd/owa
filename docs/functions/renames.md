@@ -72,11 +72,11 @@ For callers upgrading from a checkout that used `strict_certificate_policy`, the
 | `fresh_issue` | [`fetch_current_issue`](../../tools/protocol_watcher/src/tracker.odin#L1175) | Fetch and validate an issue by its exact ID immediately before use. |
 | `track` | [`sync_review_findings`](../../tools/protocol_watcher/src/tracker.odin#L1481) | Reconcile a protocol report with existing review issues and comments. |
 | `ticket` | [`build_review_ticket`](../../tools/protocol_watcher/src/tracker.odin#L1618) | Build the review title, body and machine payload for a report. |
-| `identifier_part` | [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L338) | Check whether a byte can continue a source identifier. |
-| `number_end` | [`find_numeric_token_end`](../../tools/protocol_watcher/src/triage.odin#L396) | Locate the end of a numeric token. |
-| `table` | [`extract_single_byte_token_table`](../../tools/protocol_watcher/src/triage.odin#L756) | Extract the single-byte dictionary and surrounding tokens from a TypeScript or Odin token stream. |
-| `finish` | [`finish_change_assessment`](../../tools/protocol_watcher/src/triage.odin#L929) | Populate a triage assessment with its classification, reason and summary. |
-| `assess` | [`assess_upstream_file_change`](../../tools/protocol_watcher/src/triage.odin#L1078) | Classify an upstream change against its reference, local ownership and evidence. |
+| `identifier_part` | [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L352) | Check whether a byte can continue a source identifier. |
+| `number_end` | [`find_numeric_token_end`](../../tools/protocol_watcher/src/triage.odin#L410) | Locate the end of a numeric token. |
+| `table` | [`extract_single_byte_token_table`](../../tools/protocol_watcher/src/triage.odin#L770) | Extract the single-byte dictionary and surrounding tokens from a TypeScript or Odin token stream. |
+| `finish` | [`finish_change_assessment`](../../tools/protocol_watcher/src/triage.odin#L943) | Populate a triage assessment with its classification, reason and summary. |
+| `assess` | [`assess_upstream_file_change`](../../tools/protocol_watcher/src/triage.odin#L1092) | Classify an upstream change against its reference, local ownership and evidence. |
 | `truth` | [`json_boolean_equals`](../../tools/protocol_watcher/src/value.odin#L112) | Check whether a JSON boolean equals the expected value. |
 | `fields` | [`has_exact_object_fields`](../../tools/protocol_watcher/src/value.odin#L145) | Check that an object has exactly the expected fields. |
 | `allowed_fields` | [`has_required_and_allowed_fields`](../../tools/protocol_watcher/src/value.odin#L411) | Check required and optional JSON object fields. |

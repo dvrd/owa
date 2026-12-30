@@ -109,27 +109,27 @@
 
 | Function | Behavior |
 |---|---|
-| [`owner_for`](../../tools/protocol_watcher/src/triage.odin#L296) | Look up the local implementation and tests mapped to an upstream file. |
-| [`repository`](../../tools/protocol_watcher/src/triage.odin#L306) | Resolve a configured source name to its repository. |
-| [`reference_commit`](../../tools/protocol_watcher/src/triage.odin#L319) | Return the reviewed reference commit the embedded manifest records for a source. |
-| [`dictionary_path`](../../tools/protocol_watcher/src/triage.odin#L330) | Recognise Baileys’ single-byte dictionary file before and after its monorepo move. |
-| [`identifier_start`](../../tools/protocol_watcher/src/triage.odin#L334) | Check whether a byte can begin a source identifier. |
-| [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L338) | Check whether a byte can continue a source identifier. |
-| [`sensitive_comment`](../../tools/protocol_watcher/src/triage.odin#L342) | Recognize comments whose legal or tooling meaning affects classification. |
-| [`find_numeric_token_end`](../../tools/protocol_watcher/src/triage.odin#L396) | Locate the end of a numeric token. |
-| [`lex`](../../tools/protocol_watcher/src/triage.odin#L465) | Tokenize the supported source subset and retain significant comments. |
-| [`literal_string`](../../tools/protocol_watcher/src/triage.odin#L679) | Decode a supported string literal, rejecting ambiguous escapes. |
-| [`extract_single_byte_token_table`](../../tools/protocol_watcher/src/triage.odin#L756) | Extract the single-byte dictionary and surrounding tokens from a TypeScript or Odin token stream. |
-| [`owner_root`](../../tools/protocol_watcher/src/triage.odin#L862) | Find the local source root used to resolve mapped implementation files. |
-| [`contract_directory`](../../tools/protocol_watcher/src/triage.odin#L873) | Select the repository directory for new contracts or previously recorded contract paths. |
-| [`owned_bytes`](../../tools/protocol_watcher/src/triage.odin#L878) | Read a repository-owned file while enforcing path and symlink restrictions. |
-| [`record_bound`](../../tools/protocol_watcher/src/triage.odin#L909) | Check a contract record against the current digest of its local file. |
-| [`value_strings`](../../tools/protocol_watcher/src/triage.odin#L927) | Construct a JSON string array from the supplied string slice. |
-| [`finish_change_assessment`](../../tools/protocol_watcher/src/triage.odin#L929) | Populate a triage assessment with its classification, reason and summary. |
-| [`approved_metadata`](../../tools/protocol_watcher/src/triage.odin#L935) | Load and verify the approved contract and its bound evidence. |
-| [`validate_approved_contract`](../../tools/protocol_watcher/src/triage.odin#L1063) | Check that an assessment's contract matches the approved metadata. |
-| [`assess_upstream_file_change`](../../tools/protocol_watcher/src/triage.odin#L1078) | Classify an upstream change against its reference, local ownership and evidence. |
-| [`excerpt`](../../tools/protocol_watcher/src/triage.odin#L1378) | Limit a source excerpt to a bounded readable representation. |
+| [`owner_for`](../../tools/protocol_watcher/src/triage.odin#L310) | Look up the local implementation and tests mapped to an upstream file. |
+| [`repository`](../../tools/protocol_watcher/src/triage.odin#L320) | Resolve a configured source name to its repository. |
+| [`reference_commit`](../../tools/protocol_watcher/src/triage.odin#L333) | Return the reviewed reference commit the embedded manifest records for a source. |
+| [`dictionary_path`](../../tools/protocol_watcher/src/triage.odin#L344) | Recognise Baileys’ single-byte dictionary file before and after its monorepo move. |
+| [`identifier_start`](../../tools/protocol_watcher/src/triage.odin#L348) | Check whether a byte can begin a source identifier. |
+| [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L352) | Check whether a byte can continue a source identifier. |
+| [`sensitive_comment`](../../tools/protocol_watcher/src/triage.odin#L356) | Recognize comments whose legal or tooling meaning affects classification. |
+| [`find_numeric_token_end`](../../tools/protocol_watcher/src/triage.odin#L410) | Locate the end of a numeric token. |
+| [`lex`](../../tools/protocol_watcher/src/triage.odin#L479) | Tokenize the supported source subset and retain significant comments. |
+| [`literal_string`](../../tools/protocol_watcher/src/triage.odin#L693) | Decode a supported string literal, rejecting ambiguous escapes. |
+| [`extract_single_byte_token_table`](../../tools/protocol_watcher/src/triage.odin#L770) | Extract the single-byte dictionary and surrounding tokens from a TypeScript or Odin token stream. |
+| [`owner_root`](../../tools/protocol_watcher/src/triage.odin#L876) | Find the local source root used to resolve mapped implementation files. |
+| [`contract_directory`](../../tools/protocol_watcher/src/triage.odin#L887) | Select the repository directory for new contracts or previously recorded contract paths. |
+| [`owned_bytes`](../../tools/protocol_watcher/src/triage.odin#L892) | Read a repository-owned file while enforcing path and symlink restrictions. |
+| [`record_bound`](../../tools/protocol_watcher/src/triage.odin#L923) | Check a contract record against the current digest of its local file. |
+| [`value_strings`](../../tools/protocol_watcher/src/triage.odin#L941) | Construct a JSON string array from the supplied string slice. |
+| [`finish_change_assessment`](../../tools/protocol_watcher/src/triage.odin#L943) | Populate a triage assessment with its classification, reason and summary. |
+| [`approved_metadata`](../../tools/protocol_watcher/src/triage.odin#L949) | Load and verify the approved contract and its bound evidence. |
+| [`validate_approved_contract`](../../tools/protocol_watcher/src/triage.odin#L1077) | Check that an assessment's contract matches the approved metadata. |
+| [`assess_upstream_file_change`](../../tools/protocol_watcher/src/triage.odin#L1092) | Classify an upstream change against its reference, local ownership and evidence. |
+| [`excerpt`](../../tools/protocol_watcher/src/triage.odin#L1392) | Limit a source excerpt to a bounded readable representation. |
 
 <a id="file-tools-protocol-watcher-src-value-odin"></a>
 
