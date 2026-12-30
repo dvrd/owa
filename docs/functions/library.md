@@ -246,9 +246,9 @@ In either mode a message refused with `Identity_Changed` is acknowledged and doe
 | [`binary_read_string`](../../src/binary_node.odin#L959) | Resolve a wire string from tokens, packed bytes, JIDs or raw text. |
 | [`binary_read_device_jid`](../../src/binary_node.odin#L1018) | Decode a device-addressed JID from its wire fields. |
 | [`binary_unpack_bytes`](../../src/binary_node.odin#L1030) | Expand packed nibbles into output characters. |
-| [`binary_read_packed_string`](../../src/binary_node.odin#L1068) | Read the packed string length and unpack its characters. |
-| [`binary_read_jid_pair`](../../src/binary_node.odin#L1108) | Read a user/server JID pair and join its components. |
-| [`binary_reader_join_jid`](../../src/binary_node.odin#L1127) | Format decoded JID components into document-owned storage. |
+| [`binary_read_packed_string`](../../src/binary_node.odin#L1070) | Read the packed string length and unpack its characters. |
+| [`binary_read_jid_pair`](../../src/binary_node.odin#L1110) | Read a user/server JID pair and join its components. |
+| [`binary_reader_join_jid`](../../src/binary_node.odin#L1129) | Format decoded JID components into document-owned storage. |
 
 <a id="file-src-chat-history-odin"></a>
 

@@ -770,3 +770,38 @@ tracker_current_baseline_findings_follow_owner_map :: proc(t: ^testing.T) {
 	_, failure := baseline_coverage(current)
 	testing.expect_value(t, failure, "LINEAR_V2_INVALID")
 }
+
+large_response :: proc(data: rawptr, query: string, variables: w.Value) -> (w.Value, w.Failure) {
+	return w.text((cast(^string)data)^), nil
+}
+
+@(test)
+tracker_responses_are_bounded_together_above_one_report :: proc(t: ^testing.T) {
+	arena: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&arena)
+	defer mem.dynamic_arena_destroy(&arena)
+
+	context.allocator = mem.dynamic_arena_allocator(&arena)
+
+	// The encoded response is exactly 128 KiB with its two quotes.
+	response := strings.repeat("x", w.MAX_REPORT / 2 - 2)
+	api := w.API {
+		call    = large_response,
+		data    = &response,
+		started = time.tick_now(),
+	}
+
+	// Two responses fill one report. The run goes on up to its own limit.
+	for _ in 0 ..< w.MAX_LINEAR_BYTES / (w.MAX_REPORT / 2) {
+		_, failure := w.api_call(&api, w.SCAN, w.null())
+		if !testing.expect_value(t, failure, nil) {
+			return
+		}
+	}
+
+	testing.expect(t, api.bytes > w.MAX_REPORT)
+	testing.expect_value(t, api.bytes, w.MAX_LINEAR_BYTES)
+
+	_, failure := w.api_call(&api, w.SCAN, w.null())
+	testing.expect_value(t, failure, "LINEAR_SCAN_BOUND")
+}

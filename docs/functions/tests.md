@@ -10,7 +10,7 @@
 | [tests/unit/addressing_test.odin](#file-tests-unit-addressing-test-odin) | 9 |
 | [tests/unit/ascii_test.odin](#file-tests-unit-ascii-test-odin) | 1 |
 | [tests/unit/auth_test.odin](#file-tests-unit-auth-test-odin) | 14 |
-| [tests/unit/binary_node_test.odin](#file-tests-unit-binary-node-test-odin) | 1 |
+| [tests/unit/binary_node_test.odin](#file-tests-unit-binary-node-test-odin) | 2 |
 | [tests/unit/binary_tokens_test.odin](#file-tests-unit-binary-tokens-test-odin) | 1 |
 | [tests/unit/chat_history_test.odin](#file-tests-unit-chat-history-test-odin) | 3 |
 | [tests/unit/binary_framing_test.odin](#file-tests-unit-binary-framing-test-odin) | 1 |
@@ -130,6 +130,7 @@
 | Function | Behavior |
 |---|---|
 | [`binary_node_decode_requires_exactly_one_complete_node`](../../tests/unit/binary_node_test.odin#L7) | Decode a complete receipt node and reject a truncated node or trailing wire bytes. |
+| [`binary_node_decode_unpacks_a_colon_in_an_id`](../../tests/unit/binary_node_test.odin#L23) | Decode a receipt ID with a packed colon and reject the two unassigned nibbles. |
 
 <a id="file-tests-unit-binary-tokens-test-odin"></a>
 
@@ -985,6 +986,8 @@
 | [`tracker_earlier_baseline_findings_stay_history`](../../tests/unit/protocol_watcher/tracker_test.odin#L700) | Accept findings from an earlier reference commit or a retired path without judging them by the current owner map. |
 | [`tracker_earlier_baseline_findings_keep_structure`](../../tests/unit/protocol_watcher/tracker_test.odin#L734) | Reject earlier-baseline findings with a foreign repository, a NO_ACTION kind or a malformed commit. |
 | [`tracker_current_baseline_findings_follow_owner_map`](../../tests/unit/protocol_watcher/tracker_test.odin#L755) | Keep rejecting current-baseline findings whose targets the owner map does not list. |
+| [`large_response`](../../tests/unit/protocol_watcher/tracker_test.odin#L774) | Answer every Linear request with the same large text. |
+| [`tracker_responses_are_bounded_together_above_one_report`](../../tests/unit/protocol_watcher/tracker_test.odin#L779) | Read more than one report in total and stop at the limit of the whole run. |
 
 ## tests/unit/protocol_watcher/triage_test.odin
 

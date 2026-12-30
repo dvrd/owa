@@ -72,16 +72,16 @@ For callers upgrading from a checkout that used `strict_certificate_policy`, the
 | `fresh_issue` | [`fetch_current_issue`](../../tools/protocol_watcher/src/tracker.odin#L1175) | Fetch and validate an issue by its exact ID immediately before use. |
 | `track` | [`sync_review_findings`](../../tools/protocol_watcher/src/tracker.odin#L1481) | Reconcile a protocol report with existing review issues and comments. |
 | `ticket` | [`build_review_ticket`](../../tools/protocol_watcher/src/tracker.odin#L1618) | Build the review title, body and machine payload for a report. |
-| `identifier_part` | [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L338) | Check whether a byte can continue a source identifier. |
-| `number_end` | [`find_numeric_token_end`](../../tools/protocol_watcher/src/triage.odin#L396) | Locate the end of a numeric token. |
-| `table` | [`extract_single_byte_token_table`](../../tools/protocol_watcher/src/triage.odin#L756) | Extract the single-byte dictionary and surrounding tokens from a TypeScript or Odin token stream. |
-| `finish` | [`finish_change_assessment`](../../tools/protocol_watcher/src/triage.odin#L929) | Populate a triage assessment with its classification, reason and summary. |
-| `assess` | [`assess_upstream_file_change`](../../tools/protocol_watcher/src/triage.odin#L1078) | Classify an upstream change against its reference, local ownership and evidence. |
-| `truth` | [`json_boolean_equals`](../../tools/protocol_watcher/src/value.odin#L110) | Check whether a JSON boolean equals the expected value. |
-| `fields` | [`has_exact_object_fields`](../../tools/protocol_watcher/src/value.odin#L143) | Check that an object has exactly the expected fields. |
-| `allowed_fields` | [`has_required_and_allowed_fields`](../../tools/protocol_watcher/src/value.odin#L409) | Check required and optional JSON object fields. |
-| `run_valid` | [`is_project_actions_run_url`](../../tools/protocol_watcher/src/value.odin#L451) | Validate the exact GitHub Actions run URL for the monitored repository. |
-| `prefix_runes` | [`unicode_prefix`](../../tools/protocol_watcher/src/value.odin#L592) | Return a prefix containing at most the requested number of Unicode characters. |
+| `identifier_part` | [`is_identifier_continuation`](../../tools/protocol_watcher/src/triage.odin#L352) | Check whether a byte can continue a source identifier. |
+| `number_end` | [`find_numeric_token_end`](../../tools/protocol_watcher/src/triage.odin#L410) | Locate the end of a numeric token. |
+| `table` | [`extract_single_byte_token_table`](../../tools/protocol_watcher/src/triage.odin#L770) | Extract the single-byte dictionary and surrounding tokens from a TypeScript or Odin token stream. |
+| `finish` | [`finish_change_assessment`](../../tools/protocol_watcher/src/triage.odin#L943) | Populate a triage assessment with its classification, reason and summary. |
+| `assess` | [`assess_upstream_file_change`](../../tools/protocol_watcher/src/triage.odin#L1092) | Classify an upstream change against its reference, local ownership and evidence. |
+| `truth` | [`json_boolean_equals`](../../tools/protocol_watcher/src/value.odin#L112) | Check whether a JSON boolean equals the expected value. |
+| `fields` | [`has_exact_object_fields`](../../tools/protocol_watcher/src/value.odin#L145) | Check that an object has exactly the expected fields. |
+| `allowed_fields` | [`has_required_and_allowed_fields`](../../tools/protocol_watcher/src/value.odin#L411) | Check required and optional JSON object fields. |
+| `run_valid` | [`is_project_actions_run_url`](../../tools/protocol_watcher/src/value.odin#L453) | Validate the exact GitHub Actions run URL for the monitored repository. |
+| `prefix_runes` | [`unicode_prefix`](../../tools/protocol_watcher/src/value.odin#L594) | Return a prefix containing at most the requested number of Unicode characters. |
 | `private_stat` | [`is_private_state_file`](../../tools/protocol_watcher/src/watch.odin#L378) | Check that a state file's stat data meets private ownership and mode requirements. |
 | `check` | [`check_upstream_changes`](../../tools/protocol_watcher/src/watch.odin#L540) | Lock the state directory, run the check and record its outcome. |
 | `good` | [`valid_agent_result`](../../tests/fixtures/protocol_watch/helpers.odin#L6) | Return a valid no-action result from a synthetic review agent. |

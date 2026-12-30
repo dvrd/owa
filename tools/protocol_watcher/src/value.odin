@@ -18,6 +18,8 @@ LOWER_HEX_DIGITS :: DECIMAL_DIGITS + "abcdef"
 
 MAX_BYTES :: 4 * 1024 * 1024
 MAX_REPORT :: 256 * 1024
+// All Linear responses of one run together. MAX_REPORT bounds each of them.
+MAX_LINEAR_BYTES :: 4 * 1024 * 1024
 MAX_TOKENS :: 100000
 PROJECT :: "b16b3039-a8cd-4080-adc2-d032669d0365"
 TEAM :: "f8cf5dbc-16dd-445e-ba0c-b3950e31f13b"

@@ -141,6 +141,13 @@ OWNERS := [?]Owner {
 	},
 	{
 		"whatsmeow",
+		"binary/decoder.go",
+		[]string{"binary_node.odin"},
+		[]string{"tests/unit/binary_node_test.odin"},
+		"Which wire tag or packed character does the decoder now accept, and does the local decoder accept it?",
+	},
+	{
+		"whatsmeow",
 		"proto/waE2E/WAWebProtobufsE2E.proto",
 		[]string{"protobuf.odin", "receive.odin", "send.odin"},
 		[]string{"tests/e2e/encrypted_recovery"},
@@ -210,6 +217,13 @@ OWNERS := [?]Owner {
 			"tests/e2e/encrypted_recovery",
 		},
 		"Which token positions or binary framing contracts differ from the locally bound dictionary?",
+	},
+	{
+		"baileys",
+		"packages/baileys/src/WABinary/decode.ts",
+		[]string{"binary_node.odin"},
+		[]string{"tests/unit/binary_node_test.odin"},
+		"Which wire tag or packed character does the decoder now accept, and does the local decoder accept it?",
 	},
 	{
 		"baileys",
