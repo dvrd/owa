@@ -1500,23 +1500,145 @@ socket_group_stanza_encode :: proc(
 	)
 }
 
+// The people a group message is encrypted for, by user and not by device, so
+// that a member's new device can still ask for it. "p" and "l" stand for the
+// phone number and LID servers: a string with "@" is encoded as one JID.
+group_recipient_token :: proc(dst: []u8, jid: string) -> (string, bool) {
+	canonical: [MAX_BARE_JID_SIZE + 16]u8
+	bare_storage: [MAX_BARE_JID_SIZE]u8
+	bare, ok := jid_bare(bare_storage[:], jid_hosted_canonical(canonical[:], jid))
+	if !ok {
+		return "", false
+	}
+
+	bare = jid_legacy_domain_normalize(bare_storage[:], bare)
+	at := strings.index_byte(bare, '@')
+	if at + 1 > len(dst) {
+		return "", false
+	}
+
+	switch bare[at + 1:] {
+	case "s.whatsapp.net":
+		dst[0] = 'p'
+	case "lid":
+		dst[0] = 'l'
+	case:
+		return "", false
+	}
+
+	n := copy(dst[1:], bare[:at])
+
+	return cast(string)dst[:n + 1], true
+}
+
+// Returns an owned list. The devices of one user follow each other.
+group_recipients_encode :: proc(devices: []string) -> (string, Socket_Error) {
+	list := strings.builder_make()
+	previous_storage, storage: [MAX_BARE_JID_SIZE]u8
+	previous := ""
+
+	for device in devices {
+		token, ok := group_recipient_token(storage[:], device)
+		if !ok {
+			strings.builder_destroy(&list)
+
+			return "", {kind = .Invalid_Config}
+		}
+
+		if token == previous {
+			continue
+		}
+
+		if previous != "" {
+			strings.write_byte(&list, ' ')
+		}
+
+		strings.write_string(&list, token)
+		previous = cast(string)previous_storage[:copy(previous_storage[:], token)]
+	}
+
+	return strings.to_string(list), {}
+}
+
+// Reports whether jid, under its phone number or its recorded LID, is on a
+// list of group_recipients_encode.
+group_recipient_listed :: proc(store: ^State_Store, recipients, jid: string) -> bool {
+	canonical: [MAX_BARE_JID_SIZE + 16]u8
+	bare_storage, alias_storage: [MAX_BARE_JID_SIZE]u8
+	bare, ok := jid_bare(bare_storage[:], jid_hosted_canonical(canonical[:], jid))
+	if !ok {
+		return false
+	}
+
+	bare = jid_legacy_domain_normalize(bare_storage[:], bare)
+	alias, _ := jid_alias_store(store, alias_storage[:], bare)
+
+	for name in ([2]string{bare, alias}) {
+		storage: [MAX_BARE_JID_SIZE]u8
+		token := group_recipient_token(storage[:], name) or_continue
+		rest := recipients
+
+		for entry in strings.split_iterator(&rest, " ") {
+			if entry == token {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// The owned recipient list saved with a message. found reports the message.
+group_recipients_stored :: proc(
+	store: ^State_Store,
+	id: string,
+) -> (
+	recipients: string,
+	found: bool,
+	error: Socket_Error,
+) {
+	content, exists := state_store_get(store, .Outbound_Content, id)
+	if !exists {
+		return "", false, {}
+	}
+
+	document, decoded := binary_node_decode(content)
+	if decoded.kind != .None {
+		return "", false, {kind = .Binary_Failed, binary = decoded}
+	}
+	defer binary_document_destroy(&document)
+
+	list, _ := node_attr(document.root, "recipients")
+	owned, allocation := strings.clone(list)
+	if allocation != nil {
+		return "", false, {kind = .Allocation_Failed, allocation = allocation}
+	}
+
+	return owned, true, {}
+}
+
+// recipients is empty for a private message.
 socket_group_content_stage :: proc(
 	socket: ^Socket,
 	group, media_type, id: string,
 	protobuf: []u8,
+	recipients := "",
 ) -> Socket_Error {
 	// Ratchets and the exact ciphertext share one atomic transaction. Reconnect
 	// can replay this stanza without ever regenerating a used message key.
 	created := fmt.aprintf("%d", time.to_unix_seconds(time.now()))
 	defer delete(created)
 
+	attrs := [4]Binary_Node_Attribute {
+		{"to", group},
+		{"mediatype", media_type},
+		{"t", created},
+		{"recipients", recipients},
+	}
+
 	saved_content := Binary_Node {
 		tag     = "saved",
-		attrs   = []Binary_Node_Attribute {
-			{"to", group},
-			{"mediatype", media_type},
-			{"t", created},
-		},
+		attrs   = attrs[:recipients == "" ? 3 : 4],
 		content = protobuf,
 	}
 
@@ -1652,7 +1774,7 @@ socket_group_pending_replay :: proc(
 
 socket_group_outbound_stage :: proc(
 	socket: ^Socket,
-	group, media_type, id: string,
+	group, media_type, id, only_device, recipients: string,
 	protobuf, wire: []u8,
 ) -> Socket_Error {
 	if _, intent_error := socket_group_existing_intent(socket, group, media_type, id, protobuf);
@@ -1660,7 +1782,25 @@ socket_group_outbound_stage :: proc(
 		return intent_error
 	}
 
-	if content_error := socket_group_content_stage(socket, group, media_type, id, protobuf);
+	// A resend to one device keeps the people the message was first sent to.
+	stored: string
+	defer delete(stored)
+
+	names := recipients
+	if only_device != "" {
+		found: bool
+		stored_error: Socket_Error
+		stored, found, stored_error = group_recipients_stored(socket.store, id)
+		if stored_error.kind != .None {
+			return stored_error
+		}
+
+		if found {
+			names = stored
+		}
+	}
+
+	if content_error := socket_group_content_stage(socket, group, media_type, id, protobuf, names);
 	   content_error.kind != .None {
 		return content_error
 	}
@@ -1674,10 +1814,19 @@ socket_group_outbound_stage :: proc(
 
 socket_group_outbound_commit :: proc(
 	socket: ^Socket,
-	group, media_type, id: string,
+	group, media_type, id, only_device, recipients: string,
 	protobuf, wire: []u8,
 ) -> Socket_Error {
-	if e := socket_group_outbound_stage(socket, group, media_type, id, protobuf, wire);
+	if e := socket_group_outbound_stage(
+		socket,
+		group,
+		media_type,
+		id,
+		only_device,
+		recipients,
+		protobuf,
+		wire,
+	);
 	   e.kind != .None {
 		return e
 	}
@@ -1691,7 +1840,7 @@ socket_group_outbound_commit :: proc(
 
 socket_group_dispatch :: proc(
 	socket, staged: ^Socket,
-	group, mode, media_type, message_id, only_device: string,
+	group, mode, media_type, message_id, only_device, recipients: string,
 	protobuf, ciphertext: []u8,
 	participants: ^Socket_Group_Participants,
 ) -> (
@@ -1726,7 +1875,16 @@ socket_group_dispatch :: proc(
 	}
 	defer delete(wire)
 
-	if stage_error := socket_group_outbound_stage(staged, group, media_type, id, protobuf, wire);
+	if stage_error := socket_group_outbound_stage(
+		staged,
+		group,
+		media_type,
+		id,
+		only_device,
+		recipients,
+		protobuf,
+		wire,
+	);
 	   stage_error.kind != .None {
 		return "", stage_error
 	}
@@ -1750,7 +1908,7 @@ socket_group_dispatch :: proc(
 
 socket_group_payload_send :: proc(
 	socket, staged: ^Socket,
-	group, mode, media_type, message_id, only_device, key_name, members: string,
+	group, mode, media_type, message_id, only_device, key_name, members, recipients: string,
 	protobuf: []u8,
 	record: ^Signal_Group_Record,
 	participants: ^Socket_Group_Participants,
@@ -1785,6 +1943,7 @@ socket_group_payload_send :: proc(
 		media_type,
 		message_id,
 		only_device,
+		recipients,
 		protobuf,
 		ciphertext[:cipher_size],
 		participants,
@@ -1811,6 +1970,13 @@ socket_group_send_prepared :: proc(
 
 	members := strings.join(devices[:], "\n")
 	defer delete(members)
+
+	// A device refused below stays named: it can ask again once it is trusted.
+	named, named_error := group_recipients_encode(devices)
+	if named_error.kind != .None {
+		return "", named_error
+	}
+	defer delete(named)
 
 	// Key queries finish before the copy below.
 	refused := make([dynamic]string)
@@ -1907,6 +2073,7 @@ socket_group_send_prepared :: proc(
 		only_device,
 		key_name,
 		delivered,
+		named,
 		protobuf,
 		record,
 		&participants,

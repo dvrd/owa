@@ -180,6 +180,8 @@ send_id_conflicting_commit_preserves_pending_wire_and_durable_state :: proc(t: ^
 		"456@g.us",
 		"",
 		"stable-id",
+		"",
+		"",
 		transmute([]u8)string("replacement content"),
 		transmute([]u8)string("replacement wire"),
 	)
@@ -284,7 +286,7 @@ send_id_media_fixture :: proc(fixture: ^test_fixtures.Send_Id_Fixture) {
 	count, error := wa.media_message_encode(buffer[:], message)
 	assert(error.kind == .None)
 	assert(
-		wa.socket_group_outbound_commit(&fixture.socket, "123@g.us", "document", "stable-id", buffer[:count], transmute([]u8)string("original media wire")).kind ==
+		wa.socket_group_outbound_commit(&fixture.socket, "123@g.us", "document", "stable-id", "", "", buffer[:count], transmute([]u8)string("original media wire")).kind ==
 		.None,
 	)
 }
@@ -1076,4 +1078,37 @@ media_messages_use_the_media_stanza_type :: proc(t: ^testing.T) {
 		media_type, _ := wa.node_attr(skmsg^, "mediatype")
 		testing.expect_value(t, media_type, "image")
 	}
+}
+
+@(test)
+group_recipients_name_people_and_match_their_other_address :: proc(t: ^testing.T) {
+	store: wa.State_Store
+	identity: [32]u8
+	identity[0] = 1
+	assert(wa.state_store_init(&store, identity).kind == .None)
+	defer wa.state_store_clear(&store)
+
+	list, error := wa.group_recipients_encode(
+		[]string{"111@s.whatsapp.net", "111:2@s.whatsapp.net", "777@lid", "777:3@lid", "88@c.us"},
+	)
+	defer delete(list)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, list, "p111 l777 p88")
+	testing.expect(t, wa.group_recipient_listed(&store, list, "111:9@s.whatsapp.net"))
+	testing.expect(t, wa.group_recipient_listed(&store, list, "777:4@lid"))
+	// The same digits on the other server, or part of a listed number.
+	for stranger in ([]string{"111:1@lid", "777@s.whatsapp.net", "11@s.whatsapp.net", "1111@s.whatsapp.net", "bad"}) {
+		testing.expectf(t, !wa.group_recipient_listed(&store, list, stranger), "%s", stranger)
+	}
+
+	testing.expect(t, !wa.group_recipient_listed(&store, "", "111@s.whatsapp.net"))
+
+	// 555 was sent the message as 777@lid and asks under the phone number.
+	testing.expect(t, !wa.group_recipient_listed(&store, list, "555:1@s.whatsapp.net"))
+	assert(wa.state_store_set(&store, .LID_Mapping, "pn:555@s.whatsapp.net", transmute([]u8)string("777@lid")).kind == .None)
+	testing.expect(t, wa.group_recipient_listed(&store, list, "555:1@s.whatsapp.net"))
+
+	bad, bad_error := wa.group_recipients_encode([]string{"111@s.whatsapp.net", "123@g.us"})
+	testing.expect(t, bad == "" && bad_error.kind == .Invalid_Config)
 }

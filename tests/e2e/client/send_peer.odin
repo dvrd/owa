@@ -44,6 +44,8 @@ Send_Peer :: struct {
 	uploaded:                                      [dynamic]u8,
 	directory, path:                               string,
 	durable, failed, fail_message:                 bool,
+	// 333 joins the group after its first metadata query.
+	late_member:                                   bool,
 	metadata_queries, device_queries, key_queries: int,
 	// Trusted-contact tokens issued to contacts. The client does not await a reply.
 	privacy_issues: int,
@@ -244,6 +246,12 @@ send_peer_iq :: proc(peer: ^Send_Peer, node: wa.Binary_Node) {
 
 		participants := []wa.Binary_Node{send_peer_participant_node("111@s.whatsapp.net"), send_peer_participant_node("222@s.whatsapp.net")}
 
+		joined := []wa.Binary_Node{participants[0], participants[1], send_peer_participant_node("333@s.whatsapp.net")}
+
+		if peer.late_member && peer.metadata_queries > 1 {
+			participants = joined
+		}
+
 		group := []wa.Binary_Node{{tag = "group", attrs = group_attrs, content = participants}}
 
 		send_peer_enqueue(peer, {tag = "iq", attrs = attrs, content = group})
@@ -256,6 +264,12 @@ send_peer_iq :: proc(peer: ^Send_Peer, node: wa.Binary_Node) {
 		other := []wa.Binary_Node{send_peer_device_node("1", "1"), send_peer_device_node("2", "2")}
 
 		users := []wa.Binary_Node{send_peer_user_node("111@s.whatsapp.net", own), send_peer_user_node("222@s.whatsapp.net", other)}
+
+		joined := []wa.Binary_Node{users[0], users[1], send_peer_user_node("333@s.whatsapp.net", own)}
+
+		if peer.late_member && peer.metadata_queries > 1 {
+			users = joined
+		}
 
 		list := []wa.Binary_Node{{tag = "list", content = users}}
 

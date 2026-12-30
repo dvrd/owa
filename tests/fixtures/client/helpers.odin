@@ -139,7 +139,7 @@ negative_ack_fixture :: proc() -> ^Negative_Ack_Fixture {
 	}
 
 	assert(
-		wa.socket_group_outbound_commit(&f.socket, "123@g.us", "", "owned-id", transmute([]u8)string("synthetic content"), transmute([]u8)string("synthetic wire")).kind ==
+		wa.socket_group_outbound_commit(&f.socket, "123@g.us", "", "owned-id", "", "", transmute([]u8)string("synthetic content"), transmute([]u8)string("synthetic wire")).kind ==
 		.None,
 	)
 
@@ -206,7 +206,7 @@ send_id_fixture :: proc() -> ^Send_Id_Fixture {
 	}
 
 	assert(
-		wa.socket_group_outbound_commit(&fixture.socket, "123@g.us", "", "stable-id", transmute([]u8)string("original content"), transmute([]u8)string("original wire")).kind ==
+		wa.socket_group_outbound_commit(&fixture.socket, "123@g.us", "", "stable-id", "", "", transmute([]u8)string("original content"), transmute([]u8)string("original wire")).kind ==
 		.None,
 	)
 

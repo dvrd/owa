@@ -24,7 +24,7 @@
 | [tests/e2e/client/media_test.odin](#file-tests-e2e-client-media-test-odin) | 6 |
 | [tests/e2e/client/receive_test.odin](#file-tests-e2e-client-receive-test-odin) | 27 |
 | [tests/e2e/client/send_peer.odin](#file-tests-e2e-client-send-peer-odin) | 23 |
-| [tests/e2e/client/send_test.odin](#file-tests-e2e-client-send-test-odin) | 6 |
+| [tests/e2e/client/send_test.odin](#file-tests-e2e-client-send-test-odin) | 9 |
 | [tests/e2e/client/socket_test.odin](#file-tests-e2e-client-socket-test-odin) | 9 |
 | [tests/e2e/encrypted_recovery/compatibility.odin](#file-tests-e2e-encrypted-recovery-compatibility-odin) | 2 |
 | [tests/e2e/encrypted_recovery/file_error_darwin.odin](#file-tests-e2e-encrypted-recovery-file-error-darwin-odin) | 1 |
@@ -44,12 +44,12 @@
 | [tests/e2e/version_http/version_test.odin](#file-tests-e2e-version-http-version-test-odin) | 2 |
 | [tests/fixtures/client/helpers.odin](#file-tests-fixtures-client-helpers-odin) | 18 |
 | [tests/fixtures/protocol_watch/helpers.odin](#file-tests-fixtures-protocol-watch-helpers-odin) | 4 |
-| [tests/unit/identity_test.odin](#file-tests-unit-identity-test-odin) | 12 |
+| [tests/unit/identity_test.odin](#file-tests-unit-identity-test-odin) | 13 |
 | [tests/unit/media_test.odin](#file-tests-unit-media-test-odin) | 27 |
-| [tests/unit/pairing_test.odin](#file-tests-unit-pairing-test-odin) | 41 |
+| [tests/unit/pairing_test.odin](#file-tests-unit-pairing-test-odin) | 42 |
 | [tests/unit/protobuf_test.odin](#file-tests-unit-protobuf-test-odin) | 9 |
 | [tests/unit/receive_test.odin](#file-tests-unit-receive-test-odin) | 48 |
-| [tests/unit/send_test.odin](#file-tests-unit-send-test-odin) | 7 |
+| [tests/unit/send_test.odin](#file-tests-unit-send-test-odin) | 8 |
 | [tests/unit/signal_test.odin](#file-tests-unit-signal-test-odin) | 1 |
 | [tests/unit/socket_test.odin](#file-tests-unit-socket-test-odin) | 3 |
 | [tests/unit/state_store_test.odin](#file-tests-unit-state-store-test-odin) | 4 |
@@ -291,29 +291,29 @@
 
 | Function | Behavior |
 |---|---|
-| [`send_peer_private`](../../tests/e2e/client/send_peer.odin#L58) | Generate deterministic private-key material for a peer. |
-| [`send_peer_local`](../../tests/e2e/client/send_peer.odin#L71) | Construct a peer’s local Signal identity and prekeys. |
-| [`send_peer_bundle`](../../tests/e2e/client/send_peer.odin#L83) | Build and sign a remote prekey bundle. |
-| [`send_peer_noise_key`](../../tests/e2e/client/send_peer.odin#L104) | Construct deterministic transport-key bytes. |
-| [`send_peer_server_frame`](../../tests/e2e/client/send_peer.odin#L114) | Encode the peer’s binary WebSocket frame. |
-| [`send_peer_read`](../../tests/e2e/client/send_peer.odin#L132) | Serve queued peer data through the test transport. |
-| [`send_peer_close`](../../tests/e2e/client/send_peer.odin#L154) | Close the simulated peer connection. |
+| [`send_peer_private`](../../tests/e2e/client/send_peer.odin#L60) | Generate deterministic private-key material for a peer. |
+| [`send_peer_local`](../../tests/e2e/client/send_peer.odin#L73) | Construct a peer’s local Signal identity and prekeys. |
+| [`send_peer_bundle`](../../tests/e2e/client/send_peer.odin#L85) | Build and sign a remote prekey bundle. |
+| [`send_peer_noise_key`](../../tests/e2e/client/send_peer.odin#L106) | Construct deterministic transport-key bytes. |
+| [`send_peer_server_frame`](../../tests/e2e/client/send_peer.odin#L116) | Encode the peer’s binary WebSocket frame. |
+| [`send_peer_read`](../../tests/e2e/client/send_peer.odin#L134) | Serve queued peer data through the test transport. |
+| [`send_peer_close`](../../tests/e2e/client/send_peer.odin#L156) | Close the simulated peer connection. |
 | [`send_peer_deadline`](../../tests/e2e/client/send_peer.odin#L149) | Handle a stream deadline in the fixture. |
-| [`send_peer_enqueue`](../../tests/e2e/client/send_peer.odin#L158) | Queue an encrypted peer reply. |
-| [`send_peer_device_node`](../../tests/e2e/client/send_peer.odin#L185) | Build a device child for a discovery result. |
-| [`send_peer_user_node`](../../tests/e2e/client/send_peer.odin#L192) | Build a user node with its device list. |
-| [`send_peer_participant_node`](../../tests/e2e/client/send_peer.odin#L205) | Build a participant node for the group metadata response. |
-| [`send_peer_iq`](../../tests/e2e/client/send_peer.odin#L212) | Create the peer’s IQ response envelope. |
-| [`send_peer_device_index`](../../tests/e2e/client/send_peer.odin#L309) | Locate the fixture device matching an address. |
-| [`send_peer_keys`](../../tests/e2e/client/send_peer.odin#L317) | Build a key bundle response for the requested devices. |
-| [`send_peer_unpad`](../../tests/e2e/client/send_peer.odin#L364) | Remove test message padding before verification. |
-| [`send_peer_message`](../../tests/e2e/client/send_peer.odin#L387) | Decrypt and inspect the group message at the receiving peer. |
-| [`send_peer_write`](../../tests/e2e/client/send_peer.odin#L529) | Decode and route the client’s writes through the simulated server. |
-| [`send_peer_http`](../../tests/e2e/client/send_peer.odin#L598) | Handle fixture media HTTP requests. |
-| [`send_peer_new`](../../tests/e2e/client/send_peer.odin#L625) | Create the peer and its socket, devices and stores. |
-| [`send_peer_destroy`](../../tests/e2e/client/send_peer.odin#L690) | Close the socket and release fixture secrets and files. |
-| [`send_peer_use_pipe`](../../tests/e2e/client/send_peer.odin#L724) | Attach an operating-system pipe for polling behavior. |
-| [`send_peer_announce`](../../tests/e2e/client/send_peer.odin#L729) | Signal availability of test peer data. |
+| [`send_peer_enqueue`](../../tests/e2e/client/send_peer.odin#L160) | Queue an encrypted peer reply. |
+| [`send_peer_device_node`](../../tests/e2e/client/send_peer.odin#L187) | Build a device child for a discovery result. |
+| [`send_peer_user_node`](../../tests/e2e/client/send_peer.odin#L194) | Build a user node with its device list. |
+| [`send_peer_participant_node`](../../tests/e2e/client/send_peer.odin#L207) | Build a participant node for the group metadata response. |
+| [`send_peer_iq`](../../tests/e2e/client/send_peer.odin#L214) | Create the peer’s IQ response envelope. |
+| [`send_peer_device_index`](../../tests/e2e/client/send_peer.odin#L323) | Locate the fixture device matching an address. |
+| [`send_peer_keys`](../../tests/e2e/client/send_peer.odin#L331) | Build a key bundle response for the requested devices. |
+| [`send_peer_unpad`](../../tests/e2e/client/send_peer.odin#L378) | Remove test message padding before verification. |
+| [`send_peer_message`](../../tests/e2e/client/send_peer.odin#L401) | Decrypt and inspect the group message at the receiving peer. |
+| [`send_peer_write`](../../tests/e2e/client/send_peer.odin#L543) | Decode and route the client’s writes through the simulated server. |
+| [`send_peer_http`](../../tests/e2e/client/send_peer.odin#L612) | Handle fixture media HTTP requests. |
+| [`send_peer_new`](../../tests/e2e/client/send_peer.odin#L639) | Create the peer and its socket, devices and stores. |
+| [`send_peer_destroy`](../../tests/e2e/client/send_peer.odin#L704) | Close the socket and release fixture secrets and files. |
+| [`send_peer_use_pipe`](../../tests/e2e/client/send_peer.odin#L738) | Attach an operating-system pipe for polling behavior. |
+| [`send_peer_announce`](../../tests/e2e/client/send_peer.odin#L743) | Signal availability of test peer data. |
 
 <a id="file-tests-e2e-client-send-test-odin"></a>
 
@@ -324,9 +324,12 @@
 | [`send_id_successful_pending_replay_preserves_exact_inner_packet`](../../tests/e2e/client/send_test.odin#L11) | Decrypt a replay and compare its inner packet with the saved bytes. |
 | [`send_id_targeted_retry_bypasses_pending_replay_without_changing_intent`](../../tests/e2e/client/send_test.odin#L38) | Force a device-targeted retry and verify that the original intent is preserved. |
 | [`private_send_to_a_device_with_a_new_key_trusts_it_or_skips_only_it`](../../tests/e2e/client/send_test.odin#L234) | Send to a contact whose second device has a new key: trusted by default, skipped alone under strict mode. |
-| [`group_send_leaves_a_refused_device_out_of_the_sender_key_membership`](../../tests/e2e/client/send_test.odin#L267) | Rotate the sender key when strict mode refuses a re-registered device and leave it out of the membership. |
-| [`group_sender_signing_key`](../../tests/e2e/client/send_test.odin#L308) | Read the current sender key's signing key, which changes only on rotation. |
-| [`a_save_made_while_a_send_waits_for_keys_survives_the_send`](../../tests/e2e/client/send_test.odin#L326) | Process an identity notice while a group or private send waits for keys, and check the send does not restore the cleared pin. |
+| [`group_send_leaves_a_refused_device_out_of_the_sender_key_membership`](../../tests/e2e/client/send_test.odin#L348) | Rotate the sender key when strict mode refuses a re-registered device and leave it out of the membership. |
+| [`group_sender_signing_key`](../../tests/e2e/client/send_test.odin#L401) | Read the current sender key's signing key, which changes only on rotation. |
+| [`a_save_made_while_a_send_waits_for_keys_survives_the_send`](../../tests/e2e/client/send_test.odin#L419) | Process an identity notice while a group or private send waits for keys, and check the send does not restore the cleared pin. |
+| [`group_retry_receipt`](../../tests/e2e/client/send_test.odin#L266) | Build a group retry receipt from one participant. |
+| [`group_retry_resends_only_to_people_the_message_was_first_sent_to`](../../tests/e2e/client/send_test.odin#L275) | Refuse a later member twice, serve a first recipient twice and check the saved list after a reload. |
+| [`group_retry_of_a_message_saved_without_recipients_sends_nothing`](../../tests/e2e/client/send_test.odin#L326) | Ignore a group retry for a message saved without its recipients. |
 
 <a id="file-tests-e2e-client-socket-test-odin"></a>
 
@@ -642,6 +645,7 @@
 | [`identity_change_events_are_bounded_for_an_application_that_never_reads`](../../tests/unit/identity_test.odin#L328) | Keep the 256 newest events while counting every change. |
 | [`a_staged_change_waits_for_the_commit_that_pins_its_key`](../../tests/unit/identity_test.odin#L344) | Hold an accepted key until a commit pins it, then report it once; poll sees the event. |
 | [`an_unpinned_key_under_require_pinned_identity_is_reported_and_retried`](../../tests/unit/identity_test.odin#L386) | Report an unpinned key with a zero previous key and answer with a retry receipt and an ACK. |
+| [`identity_change_forgets_the_membership_of_groups_the_person_receives`](../../tests/unit/identity_test.odin#L414) | Drop only the memberships that include the changed device, or any device of a noticed number. |
 
 <a id="file-tests-unit-media-test-odin"></a>
 
@@ -727,6 +731,7 @@
 
 <a id="file-tests-unit-protobuf-test-odin"></a>
 | [`companion_reg_refresh_rotates_adv_secret_while_pairing`](../../tests/unit/pairing_test.odin#L1201) | Rotate the adv secret on a refresh, ack it, keep the ref, refuse a scan of the old QR and ignore it once registered. |
+| [`server_ping_is_answered_with_its_id`](../../tests/unit/pairing_test.odin#L1309) | Answer a server ping and leave other queries to the caller. |
 
 ## tests/unit/privacy_token_test.odin
 
@@ -816,17 +821,18 @@
 | Function | Behavior |
 |---|---|
 | [`send_id_conflicting_commit_preserves_pending_wire_and_durable_state`](../../tests/unit/send_test.odin#L173) | Submit conflicting content for an existing ID and compare its pending wire and persisted state. |
-| [`send_id_conflict_is_rejected_before_metadata_or_cryptographic_work`](../../tests/unit/send_test.odin#L200) | Detect an ID conflict before requesting metadata or deriving keys. |
-| [`send_id_pending_same_intent_reuses_id_without_queries_or_new_state`](../../tests/unit/send_test.odin#L221) | Replay a matching pending intent without issuing queries or advancing state. |
-| [`send_id_retained_content_does_not_fabricate_acknowledgment`](../../tests/unit/send_test.odin#L244) | Keep retained content from being mistaken for a positive server ACK. |
-| [`send_id_media_fixture`](../../tests/unit/send_test.odin#L263) | Stage a saved media intent for message-ID replay tests. |
-| [`send_id_high_level_document_replay_does_not_upload_again`](../../tests/unit/send_test.odin#L293) | Replay a saved document through the public API and count HTTP uploads. |
-| [`send_id_high_level_document_conflicts_fail_before_upload`](../../tests/unit/send_test.odin#L327) | Reject conflicting documents with the same ID before contacting the upload server. |
+| [`send_id_conflict_is_rejected_before_metadata_or_cryptographic_work`](../../tests/unit/send_test.odin#L202) | Detect an ID conflict before requesting metadata or deriving keys. |
+| [`send_id_pending_same_intent_reuses_id_without_queries_or_new_state`](../../tests/unit/send_test.odin#L223) | Replay a matching pending intent without issuing queries or advancing state. |
+| [`send_id_retained_content_does_not_fabricate_acknowledgment`](../../tests/unit/send_test.odin#L246) | Keep retained content from being mistaken for a positive server ACK. |
+| [`send_id_media_fixture`](../../tests/unit/send_test.odin#L265) | Stage a saved media intent for message-ID replay tests. |
+| [`send_id_high_level_document_replay_does_not_upload_again`](../../tests/unit/send_test.odin#L295) | Replay a saved document through the public API and count HTTP uploads. |
+| [`send_id_high_level_document_conflicts_fail_before_upload`](../../tests/unit/send_test.odin#L329) | Reject conflicting documents with the same ID before contacting the upload server. |
 
 <a id="file-tests-unit-signal-test-odin"></a>
-| [`group_device_fanout_leaves_hosted_devices_out`](../../tests/unit/send_test.odin#L926) | Leave hosted devices out of group fan-out and keep them for private sends. |
-| [`private_fanout_addresses_hosted_devices_on_hosted_servers`](../../tests/unit/send_test.odin#L968) | Address hosted devices as AD_JID 128 or 129 while keeping their Signal session under the inbound address. |
-| [`media_messages_use_the_media_stanza_type`](../../tests/unit/send_test.odin#L1037) | Send media kinds with type media, keep text, reaction and poll types, and name the media type on a group skmsg. |
+| [`group_device_fanout_leaves_hosted_devices_out`](../../tests/unit/send_test.odin#L928) | Leave hosted devices out of group fan-out and keep them for private sends. |
+| [`private_fanout_addresses_hosted_devices_on_hosted_servers`](../../tests/unit/send_test.odin#L970) | Address hosted devices as AD_JID 128 or 129 while keeping their Signal session under the inbound address. |
+| [`media_messages_use_the_media_stanza_type`](../../tests/unit/send_test.odin#L1039) | Send media kinds with type media, keep text, reaction and poll types, and name the media type on a group skmsg. |
+| [`group_recipients_name_people_and_match_their_other_address`](../../tests/unit/send_test.odin#L1084) | Encode recipients by person and match devices, LID aliases and near-miss numbers. |
 
 ## tests/unit/signal_test.odin
 

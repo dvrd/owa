@@ -263,6 +263,87 @@ private_send_to_a_device_with_a_new_key_trusts_it_or_skips_only_it :: proc(t: ^t
 	}
 }
 
+group_retry_receipt :: proc(id, participant: string, attrs: ^[4]wa.Binary_Node_Attribute) -> wa.Binary_Node {
+	attrs^ = {{"id", id}, {"from", "123@g.us"}, {"participant", participant}, {"type", "retry"}}
+
+	return {tag = "receipt", attrs = attrs[:]}
+}
+
+// A member who joined after the send knows its ID from a later reply. Being in
+// the group now does not entitle them to the message.
+@(test)
+group_retry_resends_only_to_people_the_message_was_first_sent_to :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	context.user_ptr = peer
+	peer.late_member = true
+	id, error := wa.socket_send_text(&peer.socket, "123@g.us", "before 333 joined")
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(peer.raw), 1)
+
+	attrs: [4]wa.Binary_Node_Attribute
+	revision, key_queries := peer.store.revision, peer.key_queries
+	joined := wa.socket_retry_outgoing(&peer.socket, group_retry_receipt(id, "333:1@s.whatsapp.net", &attrs))
+	testing.expect_value(t, joined.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(peer.raw), 1)
+	testing.expect_value(t, peer.store.revision, revision)
+	testing.expect_value(t, peer.key_queries, key_queries)
+
+	// A first recipient is served twice: a resend must keep the saved list.
+	for attempt in 1 ..= 2 {
+		wa.signal_session_clear(&peer.pairwise[1])
+		peer.pairwise[1] = {}
+		peer.last_size = 0
+		served := wa.socket_retry_outgoing(&peer.socket, group_retry_receipt(id, "222:2@s.whatsapp.net", &attrs))
+		testing.expect_value(t, served.kind, wa.Socket_Error_Kind.None)
+		testing.expect(t, !peer.failed && peer.durable)
+		testing.expect_value(t, len(peer.raw), 1 + attempt)
+		text, _ := wa.text_message_decode(peer.last_plain[:peer.last_size])
+		testing.expect_value(t, text.text, "before 333 joined")
+	}
+
+	// The list is durable, and the resends did not add the new member.
+	reopened: wa.State_Store
+	defer wa.state_store_clear(&reopened)
+
+	testing.expect_value(t, wa.state_store_load(&reopened, peer.path, peer.store.identity).kind, .None)
+	recipients, found, stored_error := wa.group_recipients_stored(&reopened, id)
+	defer delete(recipients)
+
+	testing.expect(t, found && stored_error.kind == .None)
+	testing.expect(t, wa.group_recipient_listed(&reopened, recipients, "222:9@s.whatsapp.net"))
+	testing.expect(t, !wa.group_recipient_listed(&reopened, recipients, "333:1@s.whatsapp.net"))
+	again := wa.socket_retry_outgoing(&peer.socket, group_retry_receipt(id, "333:1@s.whatsapp.net", &attrs))
+	testing.expect_value(t, again.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(peer.raw), 3)
+}
+
+// Messages saved by an earlier version do not name their recipients.
+@(test)
+group_retry_of_a_message_saved_without_recipients_sends_nothing :: proc(t: ^testing.T) {
+	peer := send_peer_new()
+	defer send_peer_destroy(peer)
+
+	context.user_ptr = peer
+	id, error := wa.socket_send_text(&peer.socket, "123@g.us", "saved long ago")
+	defer delete(id)
+
+	testing.expect_value(t, error.kind, wa.Socket_Error_Kind.None)
+	body := make([]u8, peer.last_size)
+	defer delete(body)
+
+	copy(body, peer.last_plain[:peer.last_size])
+	assert(wa.socket_group_content_stage(&peer.socket, "123@g.us", "", id, body).kind == .None)
+
+	attrs: [4]wa.Binary_Node_Attribute
+	refused := wa.socket_retry_outgoing(&peer.socket, group_retry_receipt(id, "222:2@s.whatsapp.net", &attrs))
+	testing.expect_value(t, refused.kind, wa.Socket_Error_Kind.None)
+	testing.expect_value(t, len(peer.raw), 1)
+}
+
 @(test)
 group_send_leaves_a_refused_device_out_of_the_sender_key_membership :: proc(t: ^testing.T) {
 	for strict in ([]bool{false, true}) {

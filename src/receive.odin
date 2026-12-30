@@ -2962,8 +2962,9 @@ socket_acknowledge :: proc(
 // message. It refreshes the requester's pairwise session and sends the
 // message again ONLY to that device, retaining the original ID. In a group
 // the requester is the receipt's participant and gets a fresh sender key
-// distribution. In a private chat the requester is the receipt's sender;
-// this account's own devices get the DeviceSentMessage copy.
+// distribution, if the message was first sent to them. In a private chat the
+// requester is the receipt's sender; this account's own devices get the
+// DeviceSentMessage copy.
 socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_Error {
 	raw_id, _ := node_attr(receipt, "id")
 	id := strings.clone(raw_id)
@@ -3006,6 +3007,18 @@ socket_retry_outgoing :: proc(socket: ^Socket, receipt: Binary_Node) -> Socket_E
 	if group {
 		if from != chat {
 			return {kind = .Protocol_Error}
+		}
+
+		// The group's members change. Someone who joined after the send must not
+		// get the message, nor renew a session by asking. A message saved
+		// without its recipients is not sent again.
+		me := cast(string)socket.auth.account.jid[:socket.auth.account.jid_size]
+		recipients, _ := node_attr(doc.root, "recipients")
+		if !socket_same_user(socket, requester, me) &&
+		   !group_recipient_listed(socket.store, recipients, requester) {
+			log.warn("WhatsApp retry from someone the message was not sent to ignored:", id, requester)
+
+			return {}
 		}
 	} else {
 		if group_jid_valid(chat) {
