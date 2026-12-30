@@ -297,8 +297,20 @@ group_send_leaves_a_refused_device_out_of_the_sender_key_membership :: proc(t: ^
 		testing.expect(t, strings.contains(string(members), "222:1@s.whatsapp.net"))
 		testing.expect_value(t, strings.contains(string(members), "222:2@s.whatsapp.net"), !strict)
 
-		// Refusing 222:2 rotates the key, so its old chain cannot read this message.
-		testing.expect_value(t, group_sender_signing_key(&peer.store, key_name) == before, !strict)
+		// Refused or accepted under its new key, 222:2 rotates the sender key, so
+		// the chain of its old installation cannot read this message.
+		testing.expect(t, group_sender_signing_key(&peer.store, key_name) != before)
+
+		// Only the change rotates it, not every later send.
+		rotated := group_sender_signing_key(&peer.store, key_name)
+		if !strict {
+			later, later_error := wa.socket_send_text(&peer.socket, "123@g.us", "hello again")
+			defer delete(later)
+
+			testing.expect_value(t, later_error.kind, wa.Socket_Error_Kind.None)
+			testing.expect(t, group_sender_signing_key(&peer.store, key_name) == rotated)
+		}
+
 		testing.expect_value(t, len(peer.socket.identity_changes), 1)
 	}
 }

@@ -407,3 +407,49 @@ an_unpinned_key_under_require_pinned_identity_is_reported_and_retried :: proc(t:
 		testing.expect(t, change.previous == zero && change.current == sender_public && !change.trusted)
 	}
 }
+
+// This account's sender key of a group stays, but without its membership the
+// next send to that group makes a new one.
+@(test)
+identity_change_forgets_the_membership_of_groups_the_person_receives :: proc(t: ^testing.T) {
+	for notice in ([]bool{false, true}) {
+		fixture := identity_api_fixture()
+		defer identity_api_fixture_destroy(fixture)
+
+		defer delete(fixture.socket.identity_changes)
+
+		pin := identity_api_pin(1)
+		me :: "|999:1@s.whatsapp.net"
+		assert(wa.state_store_set(&fixture.store, .LID_Mapping, "pn:555@s.whatsapp.net", transmute([]u8)string("777@lid")).kind == .None)
+		assert(wa.state_store_set(&fixture.store, .LID_Mapping, "lid:777@lid", transmute([]u8)string("555@s.whatsapp.net")).kind == .None)
+		groups := [?]struct {
+			name, members: string,
+			forgotten:     bool,
+		} {
+			{"1@g.us" + me, "111:1@s.whatsapp.net\n555:1@s.whatsapp.net", true},
+			{"2@g.us" + me, "111:1@lid\n777:1@lid", true},
+			{"3@g.us" + me, "5551:1@s.whatsapp.net\n111:1@s.whatsapp.net", false},
+			// Another device of the person changes only with a notice.
+			{"4@g.us" + me, "555:2@s.whatsapp.net", notice},
+		}
+
+		for group in groups {
+			assert(wa.state_store_set(&fixture.store, .Sender_Key, group.name, pin[:]).kind == .None)
+			assert(wa.state_store_set(&fixture.store, .Sender_Key_Membership, group.name, transmute([]u8)group.members).kind == .None)
+		}
+
+		if notice {
+			node, attrs, children := identity_notice("555@s.whatsapp.net")
+			node.attrs = attrs[:]
+			node.content = children[:]
+			testing.expect_value(t, wa.socket_identity_notification(&fixture.socket, node).kind, wa.Socket_Error_Kind.None)
+		} else {
+			testing.expect_value(t, wa.socket_identity_replace_stage(&fixture.store, IDENTITY_DEVICE, pin).kind, wa.Socket_Error_Kind.None)
+		}
+
+		for group in groups {
+			testing.expect(t, identity_api_has(&fixture.store, .Sender_Key, group.name))
+			testing.expectf(t, identity_api_has(&fixture.store, .Sender_Key_Membership, group.name) != group.forgotten, "%s notice %v", group.name, notice)
+		}
+	}
+}
