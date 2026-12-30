@@ -1304,3 +1304,53 @@ companion_reg_refresh_rotates_adv_secret_while_pairing :: proc(t: ^testing.T) {
 		testing.expect_value(t, ignored.kind, .Node)
 	}
 }
+
+@(test)
+server_ping_is_answered_with_its_id :: proc(t: ^testing.T) {
+	for fixture in ([]struct {
+			xmlns, kind, from, to: string,
+		} {
+			{"urn:xmpp:ping", "get", "s.whatsapp.net", "s.whatsapp.net"},
+			{"urn:xmpp:ping", "get", "", "@s.whatsapp.net"},
+			{"urn:xmpp:ping", "result", "s.whatsapp.net", ""},
+			{"w:p", "get", "s.whatsapp.net", ""},
+		}) {
+		f := qr_profile_fixture()
+		defer qr_profile_destroy(f)
+
+		config := wa.Session_Config {
+			payload = wa.default_client_payload_config(),
+		}
+
+		testing.expect_value(t, wa.session_init(&f.socket.session, &f.socket.client, &f.auth, config).kind, .None)
+		f.socket.client.phase = .Noise_Ready
+		f.socket.session.phase = .Login_Accepted
+		f.wire.used = 0
+		f.socket.client.noise.write_counter = 0
+
+		attrs := [4]wa.Binary_Node_Attribute{{"id", "ping-1"}, {"xmlns", fixture.xmlns}, {"type", fixture.kind}, {"from", fixture.from}}
+		buffer: [256]u8
+		size, encoded := wa.binary_node_encode(buffer[:], {tag = "iq", attrs = attrs[:fixture.from == "" ? 3 : 4]})
+		assert(encoded.kind == .None)
+		event, error := wa.session_process(&f.socket.session, buffer[:size], time.now())
+		defer wa.binary_document_destroy(&f.socket.session.document)
+
+		testing.expect_value(t, error.kind, .None)
+		if fixture.to == "" {
+			testing.expect_value(t, event.kind, .Node)
+			testing.expect_value(t, f.wire.used, 0)
+			continue
+		}
+
+		testing.expect_value(t, event.kind, .None)
+		plain: [512]u8
+		document, decoded := wa.binary_node_decode(transmute([]u8)test_fixtures.send_id_wire_plain(&f.wire, plain[:]))
+		testing.expect_value(t, decoded.kind, .None)
+		defer wa.binary_document_destroy(&document)
+
+		id, _ := wa.node_attr(document.root, "id")
+		to, _ := wa.node_attr(document.root, "to")
+		kind, _ := wa.node_attr(document.root, "type")
+		testing.expect(t, document.root.tag == "iq" && id == "ping-1" && to == fixture.to && kind == "result")
+	}
+}

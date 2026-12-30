@@ -331,9 +331,46 @@ session_process :: proc(
 		if _, found := pairing_node_child(node, "pair-success"); found {
 			return session_pair_success(session, node)
 		}
+
+		if session_server_ping(node) {
+			return {}, session_server_ping_answer(session, node)
+		}
 	}
 
 	return {kind = .Node, node = node}, {}
+}
+
+// Reports a ping of the server that names the ID its answer needs.
+session_server_ping :: proc(node: Binary_Node) -> bool {
+	xmlns, _ := node_attr(node, "xmlns")
+	kind, _ := node_attr(node, "type")
+	id, _ := node_attr(node, "id")
+
+	return node.tag == "iq" && xmlns == "urn:xmpp:ping" && kind == "get" && stanza_id_valid(id)
+}
+
+// Baileys reports that the server ends a connection that leaves its ping
+// unanswered with <stream:error><ping/></stream:error>.
+session_server_ping_answer :: proc(session: ^Session, node: Binary_Node) -> Session_Error {
+	id, _ := node_attr(node, "id")
+	from, _ := node_attr(node, "from")
+	if from == "" {
+		from = PAIRING_SERVER
+	}
+
+	attrs := [?]Binary_Node_Attribute{{"id", id}, {"to", from}, {"type", "result"}}
+
+	buffer: [512]u8
+	size, encode_err := binary_node_encode(buffer[:], {tag = "iq", attrs = attrs[:]})
+	if encode_err.kind != .None {
+		return session_fail(session, {kind = .Binary_Node_Failed, binary = encode_err})
+	}
+
+	if send_err := client_write(session.client, buffer[:size]); send_err.kind != .None {
+		return session_fail(session, {kind = .Client_Failed, client = send_err})
+	}
+
+	return {}
 }
 
 session_node_observe :: proc(session: ^Session, node: Binary_Node) {
