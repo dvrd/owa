@@ -1046,6 +1046,8 @@ binary_unpack_bytes :: proc(reader: ^Binary_Reader, tag: u8, packed, data: []u8)
 					c = '-'
 				case 11:
 					c = '.'
+				case 12:
+					c = ':'
 				case 15:
 					c = 0
 				case:

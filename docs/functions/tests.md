@@ -10,7 +10,7 @@
 | [tests/unit/addressing_test.odin](#file-tests-unit-addressing-test-odin) | 9 |
 | [tests/unit/ascii_test.odin](#file-tests-unit-ascii-test-odin) | 1 |
 | [tests/unit/auth_test.odin](#file-tests-unit-auth-test-odin) | 14 |
-| [tests/unit/binary_node_test.odin](#file-tests-unit-binary-node-test-odin) | 1 |
+| [tests/unit/binary_node_test.odin](#file-tests-unit-binary-node-test-odin) | 2 |
 | [tests/unit/binary_tokens_test.odin](#file-tests-unit-binary-tokens-test-odin) | 1 |
 | [tests/unit/chat_history_test.odin](#file-tests-unit-chat-history-test-odin) | 3 |
 | [tests/unit/binary_framing_test.odin](#file-tests-unit-binary-framing-test-odin) | 1 |
@@ -130,6 +130,7 @@
 | Function | Behavior |
 |---|---|
 | [`binary_node_decode_requires_exactly_one_complete_node`](../../tests/unit/binary_node_test.odin#L7) | Decode a complete receipt node and reject a truncated node or trailing wire bytes. |
+| [`binary_node_decode_unpacks_a_colon_in_an_id`](../../tests/unit/binary_node_test.odin#L23) | Decode a receipt ID with a packed colon and reject the two unassigned nibbles. |
 
 <a id="file-tests-unit-binary-tokens-test-odin"></a>
 
