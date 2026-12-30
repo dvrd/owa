@@ -63,9 +63,13 @@ The vote key comes from the secret, the poll ID, the poll sender and the voter, 
 
 Use `Socket_Config.tls.roots` to supply a borrowed `^surf.Trust_Roots`. The default uses platform trust. The socket returns `Invalid_Config` for client credentials or a TLS session cache on this API. Custom HTTP executors receive a `surf.Request`. Keep explicit roots alive through `socket_close`. Set `pool_media_downloads = true` before connecting to reuse a Surf HTTP client on the socket’s async runtime for online media downloads. Each descriptor sets its own ciphertext limit and owa verifies the ciphertext hash, MAC and plaintext hash. Provisioning downloads and custom executors keep their existing paths.
 
+### Group resends
+
+A device that cannot decrypt a group message asks for it again. Owa saves the people each group message was encrypted for and sends it again only to them, on any of their devices, or to this account's own devices. A request from anyone else, such as a member who joined after the send, is ignored. Group messages saved by owa v0.11.3 or earlier have no such list and are not sent again to other people.
+
 ### Contact identity changes
 
-A contact's identity key changes when they reinstall WhatsApp or move to a new phone. Owa pins the first key it sees for each device. By default it then handles a different key as WhatsApp does. When a received prekey message or a fetched key bundle carries a new key, owa drops that device's sessions and sender keys, pins the new key in the same transaction and carries on with the message or send. When the server sends `<notification type="encrypt">` with `<identity>` for a number, owa drops the pins, sessions and sender keys of all that number's devices. It also sends this account's privacy token to the number again if it was issued in the current window, as whatsmeow does.
+A contact's identity key changes when they reinstall WhatsApp or move to a new phone. Owa pins the first key it sees for each device. By default it then handles a different key as WhatsApp does. When a received prekey message or a fetched key bundle carries a new key, owa drops that device's sessions and sender keys, pins the new key in the same transaction and carries on with the message or send. When the server sends `<notification type="encrypt">` with `<identity>` for a number, owa drops the pins, sessions and sender keys of all that number's devices. It also sends this account's privacy token to the number again if it was issued in the current window, as whatsmeow does. In both cases the next send to each group that person receives makes a new sender key, so the old installation cannot read it.
 
 Each change is reported by an `Identity_Change` event from `socket_read`, after any message that was already decrypted. An accepted key becomes an event only once the transaction that pins it commits, and `socket_poll` reports a waiting event as ready. `Socket_Event.identity` holds the device JID (read it with `socket_identity_change_jid`), the old and new keys, whether the server announced the change, and whether owa applied it. A notice names a number, not a key, so both keys are zero for it. Events are kept in memory only, and the 256 newest wait for the application. A refused key is reported at once, and the event can repeat when the sender resends.
 
@@ -90,14 +94,14 @@ In either mode a message refused with `Identity_Changed` is acknowledged and doe
 | [src/signal_curve25519.odin](#file-src-signal-curve25519-odin) | 4 |
 | [src/contact_sync.odin](#file-src-contact-sync-odin) | 24 |
 | [src/contacts.odin](#file-src-contacts-odin) | 5 |
-| [src/identity.odin](#file-src-identity-odin) | 12 |
+| [src/identity.odin](#file-src-identity-odin) | 13 |
 | [src/media.odin](#file-src-media-odin) | 91 |
-| [src/pairing.odin](#file-src-pairing-odin) | 64 |
+| [src/pairing.odin](#file-src-pairing-odin) | 66 |
 | [src/buttons.odin](#file-src-buttons-odin) | 20 |
 | [src/poll.odin](#file-src-poll-odin) | 19 |
 | [src/protobuf.odin](#file-src-protobuf-odin) | 47 |
 | [src/receive.odin](#file-src-receive-odin) | 65 |
-| [src/send.odin](#file-src-send-odin) | 56 |
+| [src/send.odin](#file-src-send-odin) | 60 |
 | [src/signal.odin](#file-src-signal-odin) | 75 |
 | [src/socket.odin](#file-src-socket-odin) | 33 |
 | [src/state_store.odin](#file-src-state-store-odin) | 21 |
@@ -425,9 +429,10 @@ In either mode a message refused with `Identity_Changed` is acknowledged and doe
 | [`socket_identity_change_note`](../../src/identity.odin#L109) | Count and publish a change that needs no commit: a refusal or an applied notice. |
 | [`identity_record_address`](../../src/identity.odin#L141) | Name the Signal address an identity, session or sender-key record belongs to. |
 | [`identity_address_of_user`](../../src/identity.odin#L166) | Report whether an address is a number's bare address or one of its devices. |
-| [`identity_records_delete`](../../src/identity.odin#L192) | Delete the sessions, sender keys and optionally pins of one device or of every device of a number. |
-| [`socket_identity_replace_stage`](../../src/identity.odin#L253) | Pin a new key for a device and drop its sessions and sender keys in the caller's transaction. |
-| [`socket_identity_notification`](../../src/identity.odin#L273) | Handle the server's identity notice: clear the number's pins and sessions unless strict, reissue the privacy token and report the change. |
+| [`identity_membership_includes`](../../src/identity.odin#L192) | Report whether a group's stored recipient devices include a device or any device of a number. |
+| [`identity_records_delete`](../../src/identity.odin#L226) | Delete the sessions, sender keys and optionally pins of one device or of every device of a number, and the stored membership of each group that includes it. |
+| [`socket_identity_replace_stage`](../../src/identity.odin#L301) | Pin a new key for a device and drop its sessions and sender keys in the caller's transaction. |
+| [`socket_identity_notification`](../../src/identity.odin#L321) | Handle the server's identity notice: clear the number's pins and sessions unless strict, reissue the privacy token and report the change. |
 
 <a id="file-src-media-odin"></a>
 
@@ -545,68 +550,70 @@ before allocating a destination. Pass the original message and buffer to
 | [`session_start`](../../src/pairing.odin#L219) | Checkpoint credentials, build the client payload and start the authenticated handshake. |
 | [`session_read`](../../src/pairing.odin#L248) | Read a client payload and dispatch its session event. |
 | [`session_process`](../../src/pairing.odin#L280) | Decode an incoming stanza and advance the login or pairing session. |
-| [`session_node_observe`](../../src/pairing.odin#L339) | Notify the observer of an incoming node and its acknowledgement class. |
-| [`session_stream_ack_class`](../../src/pairing.odin#L370) | Classify acknowledgements present in a stream node. |
-| [`session_ack_class`](../../src/pairing.odin#L409) | Map a stanza's class attribute to a protocol acknowledgement class. |
-| [`session_stream_error`](../../src/pairing.odin#L449) | Translate a stream error into a session event or terminal failure. |
-| [`session_login_accept`](../../src/pairing.odin#L472) | Accept a successful login and clear temporary pairing material. |
-| [`session_pair_device`](../../src/pairing.odin#L490) | Handle a pair-device request, send its reply and emit the first QR code. |
-| [`session_reg_refresh`](../../src/pairing.odin#L538) | Recognise a companion_reg_refresh notification that retires the pairing adv secret. |
-| [`session_reg_refresh_handle`](../../src/pairing.odin#L553) | While pairing, rotate and persist the adv secret, acknowledge the notification and show the current QR again. |
-| [`session_pair_success`](../../src/pairing.odin#L613) | Verify pairing success, checkpoint the account and send its signature reply. |
-| [`session_tick`](../../src/pairing.odin#L654) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
-| [`session_close`](../../src/pairing.odin#L706) | Release session resources, erase pairing material and close the client. |
-| [`session_payload_encode`](../../src/pairing.odin#L727) | Build a registration or login payload for the current credentials. |
-| [`session_checkpoint`](../../src/pairing.odin#L777) | Save authentication state to the configured checkpoint path. |
-| [`session_can_receive`](../../src/pairing.odin#L789) | Check whether the current session phase permits reads. |
-| [`session_state_error`](../../src/pairing.odin#L802) | Return the stored failure or an invalid-session-state error. |
-| [`session_fail`](../../src/pairing.odin#L810) | Mark the session failed and release its transport and temporary data. |
-| [`session_send_keepalive_ping`](../../src/pairing.odin#L821) | Encode and send a keepalive ping IQ. |
-| [`pairing_node_child`](../../src/pairing.odin#L931) | Find a tagged child in the pairing stanza. |
-| [`pairing_jid_decode`](../../src/pairing.odin#L945) | Parse a supported user JID into numeric user and device components. |
-| [`pairing_qr_format_valid`](../../src/pairing.odin#L1013) | Check whether the QR format is supported. |
-| [`pairing_qr_companion_type`](../../src/pairing.odin#L1019) | Map a browser or platform name to the companion type in a linked-device QR. |
-| [`pairing_qr_encode`](../../src/pairing.odin#L1042) | Encode the pairing reference and public credential fields as QR text. |
-| [`pairing_device_handle`](../../src/pairing.odin#L1106) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
-| [`pairing_refs_decode`](../../src/pairing.odin#L1172) | Extract and validate the QR references from a pair-device stanza. |
-| [`pairing_qr_next`](../../src/pairing.odin#L1200) | Emit the next pairing reference as a QR and update its expiry. |
-| [`pairing_qr_current`](../../src/pairing.odin#L1250) | Encode the QR shown last again from the current adv secret without spending a ref. |
-| [`pairing_qr_clear`](../../src/pairing.odin#L1278) | Erase outstanding pairing references and QR state. |
-| [`pairing_success_handle`](../../src/pairing.odin#L1286) | Authenticate a pairing-success stanza and construct its signed reply. |
-| [`pairing_success_stanza_decode`](../../src/pairing.odin#L1353) | Validate the pairing-success envelope and select its identity and device nodes. |
-| [`pairing_success_hmac_decode`](../../src/pairing.odin#L1385) | Decode the identity wrapper and authenticate its HMAC. |
-| [`pairing_success_signed_identity_decode`](../../src/pairing.odin#L1423) | Decode the signed identity and its embedded device details. |
-| [`pairing_success_metadata_decode`](../../src/pairing.odin#L1454) | Read the paired device's JID and optional business/platform metadata. |
-| [`pairing_success_signatures_prepare`](../../src/pairing.odin#L1493) | Verify the account signature and sign the new device identity. |
-| [`pairing_success_reply_encode`](../../src/pairing.odin#L1538) | Encode the pair-device-sign IQ result. |
-| [`pairing_ref_valid`](../../src/pairing.odin#L1589) | Check pairing reference length and permitted characters. |
-| [`paired_account_validate`](../../src/pairing.odin#L1605) | Validate the paired account, its stored identity and signatures. |
-| [`paired_account_signature_domain`](../../src/pairing.odin#L1647) | Choose the signing domain for the account type. |
-| [`paired_account_signatures_validate`](../../src/pairing.odin#L1672) | Verify the stored account and device signatures. |
-| [`qr_encode`](../../src/pairing.odin#L1847) | Encode text as a QR matrix and select a mask. |
-| [`qr_data_encode`](../../src/pairing.odin#L1920) | Write QR byte-mode payload bits, terminator and padding. |
-| [`qr_module_is_dark`](../../src/pairing.odin#L1939) | Read a module at the requested QR coordinates. |
-| [`qr_terminal_render`](../../src/pairing.odin#L1958) | Render a QR matrix as terminal cells with a quiet border. |
-| [`qr_terminal_destroy`](../../src/pairing.odin#L2014) | Release the allocated terminal rendering. |
-| [`qr_bits_write`](../../src/pairing.odin#L2018) | Write a fixed number of bits into the QR data stream. |
-| [`qr_count_raw_data_modules`](../../src/pairing.odin#L2025) | Calculate the number of raw data modules for a QR version. |
-| [`qr_data_codeword_count`](../../src/pairing.odin#L2039) | Calculate the available data codewords after error correction. |
-| [`qr_gf256_multiply`](../../src/pairing.odin#L2043) | Multiply two QR error-correction field elements. |
-| [`qr_interleave`](../../src/pairing.odin#L2054) | Generate error-correction codewords and interleave QR blocks. |
-| [`qr_set_function`](../../src/pairing.odin#L2110) | Set a QR module and mark it reserved for a function pattern. |
-| [`qr_draw_function_patterns`](../../src/pairing.odin#L2124) | Draw and reserve the fixed QR function patterns. |
-| [`qr_write_format_bits`](../../src/pairing.odin#L2195) | Write the mask and error-correction format bits to the matrix. |
-| [`qr_apply_data_mask`](../../src/pairing.odin#L2229) | Apply the selected mask to data modules. |
-| [`qr_penalty`](../../src/pairing.odin#L2267) | Score a QR matrix for visual patterns penalized by the specification. |
-| [`qr_history_add`](../../src/pairing.odin#L2338) | Shift a new run length into the QR pattern history. |
-| [`qr_history_patterns`](../../src/pairing.odin#L2351) | Count finder-like sequences in the recent runs. |
-| [`web_version_discover`](../../src/pairing.odin#L2408) | Fetch WhatsApp Web version metadata and select a usable revision. |
-| [`web_version_revision`](../../src/pairing.odin#L2477) | Extract the client revision from the WhatsApp Web service worker. |
-| [`match_client_revision_key_at`](../../src/pairing.odin#L2521) | Recognize a revision field at a position in plain or escaped text. |
-| [`parse_client_revision_digits`](../../src/pairing.odin#L2552) | Parse an unsigned revision following the field. |
-| [`revision_space`](../../src/pairing.odin#L2620) | Recognize whitespace around a revision value. |
-| [`web_version_parse`](../../src/pairing.odin#L2624) | Parse a dotted WhatsApp Web version into numeric components. |
-| [`version_fetch_http`](../../src/pairing.odin#L2670) | Fetch version metadata over HTTP with the client headers. |
+| [`session_server_ping`](../../src/pairing.odin#L344) | Report whether a stanza is a ping from the server that needs an answer. |
+| [`session_server_ping_answer`](../../src/pairing.odin#L354) | Answer the server's ping with a result under its ID. |
+| [`session_node_observe`](../../src/pairing.odin#L376) | Notify the observer of an incoming node and its acknowledgement class. |
+| [`session_stream_ack_class`](../../src/pairing.odin#L407) | Classify acknowledgements present in a stream node. |
+| [`session_ack_class`](../../src/pairing.odin#L446) | Map a stanza's class attribute to a protocol acknowledgement class. |
+| [`session_stream_error`](../../src/pairing.odin#L486) | Translate a stream error into a session event or terminal failure. |
+| [`session_login_accept`](../../src/pairing.odin#L509) | Accept a successful login and clear temporary pairing material. |
+| [`session_pair_device`](../../src/pairing.odin#L527) | Handle a pair-device request, send its reply and emit the first QR code. |
+| [`session_reg_refresh`](../../src/pairing.odin#L575) | Recognise a companion_reg_refresh notification that retires the pairing adv secret. |
+| [`session_reg_refresh_handle`](../../src/pairing.odin#L590) | While pairing, rotate and persist the adv secret, acknowledge the notification and show the current QR again. |
+| [`session_pair_success`](../../src/pairing.odin#L650) | Verify pairing success, checkpoint the account and send its signature reply. |
+| [`session_tick`](../../src/pairing.odin#L691) | Drive keepalives, pairing timeouts and QR rotation at the supplied time. |
+| [`session_close`](../../src/pairing.odin#L743) | Release session resources, erase pairing material and close the client. |
+| [`session_payload_encode`](../../src/pairing.odin#L764) | Build a registration or login payload for the current credentials. |
+| [`session_checkpoint`](../../src/pairing.odin#L814) | Save authentication state to the configured checkpoint path. |
+| [`session_can_receive`](../../src/pairing.odin#L826) | Check whether the current session phase permits reads. |
+| [`session_state_error`](../../src/pairing.odin#L839) | Return the stored failure or an invalid-session-state error. |
+| [`session_fail`](../../src/pairing.odin#L847) | Mark the session failed and release its transport and temporary data. |
+| [`session_send_keepalive_ping`](../../src/pairing.odin#L858) | Encode and send a keepalive ping IQ. |
+| [`pairing_node_child`](../../src/pairing.odin#L968) | Find a tagged child in the pairing stanza. |
+| [`pairing_jid_decode`](../../src/pairing.odin#L982) | Parse a supported user JID into numeric user and device components. |
+| [`pairing_qr_format_valid`](../../src/pairing.odin#L1050) | Check whether the QR format is supported. |
+| [`pairing_qr_companion_type`](../../src/pairing.odin#L1056) | Map a browser or platform name to the companion type in a linked-device QR. |
+| [`pairing_qr_encode`](../../src/pairing.odin#L1079) | Encode the pairing reference and public credential fields as QR text. |
+| [`pairing_device_handle`](../../src/pairing.odin#L1143) | Validate a pair-device stanza, load its references and prepare an IQ reply. |
+| [`pairing_refs_decode`](../../src/pairing.odin#L1209) | Extract and validate the QR references from a pair-device stanza. |
+| [`pairing_qr_next`](../../src/pairing.odin#L1237) | Emit the next pairing reference as a QR and update its expiry. |
+| [`pairing_qr_current`](../../src/pairing.odin#L1287) | Encode the QR shown last again from the current adv secret without spending a ref. |
+| [`pairing_qr_clear`](../../src/pairing.odin#L1315) | Erase outstanding pairing references and QR state. |
+| [`pairing_success_handle`](../../src/pairing.odin#L1323) | Authenticate a pairing-success stanza and construct its signed reply. |
+| [`pairing_success_stanza_decode`](../../src/pairing.odin#L1390) | Validate the pairing-success envelope and select its identity and device nodes. |
+| [`pairing_success_hmac_decode`](../../src/pairing.odin#L1422) | Decode the identity wrapper and authenticate its HMAC. |
+| [`pairing_success_signed_identity_decode`](../../src/pairing.odin#L1460) | Decode the signed identity and its embedded device details. |
+| [`pairing_success_metadata_decode`](../../src/pairing.odin#L1491) | Read the paired device's JID and optional business/platform metadata. |
+| [`pairing_success_signatures_prepare`](../../src/pairing.odin#L1530) | Verify the account signature and sign the new device identity. |
+| [`pairing_success_reply_encode`](../../src/pairing.odin#L1575) | Encode the pair-device-sign IQ result. |
+| [`pairing_ref_valid`](../../src/pairing.odin#L1626) | Check pairing reference length and permitted characters. |
+| [`paired_account_validate`](../../src/pairing.odin#L1642) | Validate the paired account, its stored identity and signatures. |
+| [`paired_account_signature_domain`](../../src/pairing.odin#L1684) | Choose the signing domain for the account type. |
+| [`paired_account_signatures_validate`](../../src/pairing.odin#L1709) | Verify the stored account and device signatures. |
+| [`qr_encode`](../../src/pairing.odin#L1884) | Encode text as a QR matrix and select a mask. |
+| [`qr_data_encode`](../../src/pairing.odin#L1957) | Write QR byte-mode payload bits, terminator and padding. |
+| [`qr_module_is_dark`](../../src/pairing.odin#L1976) | Read a module at the requested QR coordinates. |
+| [`qr_terminal_render`](../../src/pairing.odin#L1995) | Render a QR matrix as terminal cells with a quiet border. |
+| [`qr_terminal_destroy`](../../src/pairing.odin#L2051) | Release the allocated terminal rendering. |
+| [`qr_bits_write`](../../src/pairing.odin#L2055) | Write a fixed number of bits into the QR data stream. |
+| [`qr_count_raw_data_modules`](../../src/pairing.odin#L2062) | Calculate the number of raw data modules for a QR version. |
+| [`qr_data_codeword_count`](../../src/pairing.odin#L2076) | Calculate the available data codewords after error correction. |
+| [`qr_gf256_multiply`](../../src/pairing.odin#L2080) | Multiply two QR error-correction field elements. |
+| [`qr_interleave`](../../src/pairing.odin#L2091) | Generate error-correction codewords and interleave QR blocks. |
+| [`qr_set_function`](../../src/pairing.odin#L2147) | Set a QR module and mark it reserved for a function pattern. |
+| [`qr_draw_function_patterns`](../../src/pairing.odin#L2161) | Draw and reserve the fixed QR function patterns. |
+| [`qr_write_format_bits`](../../src/pairing.odin#L2232) | Write the mask and error-correction format bits to the matrix. |
+| [`qr_apply_data_mask`](../../src/pairing.odin#L2266) | Apply the selected mask to data modules. |
+| [`qr_penalty`](../../src/pairing.odin#L2304) | Score a QR matrix for visual patterns penalized by the specification. |
+| [`qr_history_add`](../../src/pairing.odin#L2375) | Shift a new run length into the QR pattern history. |
+| [`qr_history_patterns`](../../src/pairing.odin#L2388) | Count finder-like sequences in the recent runs. |
+| [`web_version_discover`](../../src/pairing.odin#L2445) | Fetch WhatsApp Web version metadata and select a usable revision. |
+| [`web_version_revision`](../../src/pairing.odin#L2514) | Extract the client revision from the WhatsApp Web service worker. |
+| [`match_client_revision_key_at`](../../src/pairing.odin#L2558) | Recognize a revision field at a position in plain or escaped text. |
+| [`parse_client_revision_digits`](../../src/pairing.odin#L2589) | Parse an unsigned revision following the field. |
+| [`revision_space`](../../src/pairing.odin#L2657) | Recognize whitespace around a revision value. |
+| [`web_version_parse`](../../src/pairing.odin#L2661) | Parse a dotted WhatsApp Web version into numeric components. |
+| [`version_fetch_http`](../../src/pairing.odin#L2707) | Fetch version metadata over HTTP with the client headers. |
 
 <a id="file-src-buttons-odin"></a>
 
@@ -796,16 +803,16 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_send_history_receipt`](../../src/receive.odin#L2809) | Send the history-sync receipt to the appropriate account address. |
 | [`socket_defer_retry`](../../src/receive.odin#L2857) | Queue an owned copy of an incoming retry request for deferred processing. |
 | [`socket_acknowledge`](../../src/receive.odin#L2901) | Send the stanza acknowledgement with the original routing attributes. |
-| [`socket_retry_outgoing`](../../src/receive.odin#L2967) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
-| [`socket_retry_session_archive`](../../src/receive.odin#L3093) | Resolve and archive the current session before retrying delivery. |
-| [`socket_replay_outbox`](../../src/receive.odin#L3154) | Resend the wire bytes for durable pending outbound messages. |
-| [`socket_trust_identity`](../../src/receive.odin#L3179) | Commit an explicitly trusted identity for the device. |
-| [`socket_prune_pending_ids`](../../src/receive.odin#L3216) | Collect pending message IDs that must survive pruning. |
-| [`socket_retry_record_id`](../../src/receive.odin#L3259) | Extract a message ID from a retry record name. |
-| [`socket_prune_retry_record`](../../src/receive.odin#L3279) | Check retry metadata for expiry and migrate its timestamp when needed. |
-| [`socket_prune_record`](../../src/receive.odin#L3317) | Determine whether a stored record is eligible for expiry. |
-| [`socket_prune_state`](../../src/receive.odin#L3527) | Prune eligible expired records in a single store transaction. |
-| [`socket_message_alias_stage`](../../src/receive.odin#L3655) | Stage phone/LID aliases learned from an incoming message. |
+| [`socket_retry_outgoing`](../../src/receive.odin#L2968) | Answer a retry request for a stored message by renewing the requesting device's session and sending the message to that device again under the same ID: with a fresh sender key in a group, or as a DeviceSentMessage to this account's own devices in a private chat. |
+| [`socket_retry_session_archive`](../../src/receive.odin#L3106) | Resolve and archive the current session before retrying delivery. |
+| [`socket_replay_outbox`](../../src/receive.odin#L3167) | Resend the wire bytes for durable pending outbound messages. |
+| [`socket_trust_identity`](../../src/receive.odin#L3192) | Commit an explicitly trusted identity for the device. |
+| [`socket_prune_pending_ids`](../../src/receive.odin#L3229) | Collect pending message IDs that must survive pruning. |
+| [`socket_retry_record_id`](../../src/receive.odin#L3272) | Extract a message ID from a retry record name. |
+| [`socket_prune_retry_record`](../../src/receive.odin#L3292) | Check retry metadata for expiry and migrate its timestamp when needed. |
+| [`socket_prune_record`](../../src/receive.odin#L3330) | Determine whether a stored record is eligible for expiry. |
+| [`socket_prune_state`](../../src/receive.odin#L3540) | Prune eligible expired records in a single store transaction. |
+| [`socket_message_alias_stage`](../../src/receive.odin#L3668) | Stage phone/LID aliases learned from an incoming message. |
 
 <a id="file-src-send-odin"></a>
 
@@ -838,38 +845,42 @@ before allocating a destination. Pass the original message and buffer to
 | [`socket_group_sender_stage`](../../src/send.odin#L1348) | Stage the updated sender-key record in the candidate store. |
 | [`socket_group_stanza_wire`](../../src/send.odin#L1384) | Assemble and encode the outbound encrypted group stanza, naming the caller’s media type on the skmsg. |
 | [`socket_group_stanza_encode`](../../src/send.odin#L1459) | Prepare any required device identity and encode the group stanza. |
-| [`socket_group_content_stage`](../../src/send.odin#L1503) | Stage the original message content and destination for future retry. |
-| [`socket_group_existing_send`](../../src/send.odin#L1540) | Recognize an existing message ID and replay a pending send when appropriate. |
-| [`socket_group_existing_intent`](../../src/send.odin#L1572) | Check that stored content and destination match the requested message ID. |
-| [`socket_group_pending_replay`](../../src/send.odin#L1623) | Write the saved wire bytes for a pending outbound message. |
-| [`socket_group_outbound_commit`](../../src/send.odin#L1675) | Durably commit the outbound intent, wire bytes and encryption state. |
-| [`socket_group_dispatch`](../../src/send.odin#L1692) | Choose a message ID, encode and commit the stanza, then send it. |
-| [`socket_group_payload_send`](../../src/send.odin#L1751) | Pad and encrypt the group payload and stage the updated sender chain. |
-| [`socket_group_send_prepared`](../../src/send.odin#L1794) | Prepare sender keys and participant distributions before dispatch. |
-| [`socket_group_members_without`](../../src/send.odin#L1916) | Join a group's device list without the devices strict mode refused. |
-| [`socket_stage_session`](../../src/send.odin#L1936) | Serialize and stage a pairwise Signal session in the candidate store. |
-| [`socket_outgoing_session`](../../src/send.odin#L1976) | Load an outbound session. Sends establish missing ones with `socket_sessions_prefetch` first, so this never queries the network. |
-| [`socket_sessions_prefetch`](../../src/send.odin#L2013) | Before a send copies the store, query keys for devices with no session and commit each session in its own short transaction. Lists devices refused under strict mode. |
-| [`socket_session_establish`](../../src/send.odin#L2066) | Check a fetched bundle against the pin and commit a new session for it, with no network wait between the copy and the commit. |
-| [`socket_devices_without`](../../src/send.odin#L2142) | Remove refused devices from a device list, keeping its order. |
-| [`socket_outgoing_identity_validate`](../../src/send.odin#L2155) | Check the recipient identity against the stored identity pin. |
-| [`socket_outgoing_identity_change`](../../src/send.odin#L2174) | Trust a fetched bundle's new key, or under strict mode report the change and refuse the device. |
-| [`socket_outgoing_session_cached`](../../src/send.odin#L2209) | Decode a cached session and check its remote identity. |
-| [`socket_outgoing_keys_query`](../../src/send.odin#L2229) | Query the encryption key bundle for a destination device. |
-| [`socket_group_devices`](../../src/send.odin#L2258) | Collect the group's users and query their eligible devices. |
-| [`socket_group_users_collect`](../../src/send.odin#L2324) | Build the distinct user addresses needed for group device discovery. |
-| [`socket_group_devices_append`](../../src/send.odin#L2376) | Append eligible device JIDs while excluding the sending device. |
-| [`socket_group_devices_batch`](../../src/send.odin#L2417) | Query one batch of users and append the devices in the response. |
-| [`pad_outbound_message`](../../src/send.odin#L2469) | Append a randomly chosen length of repeated padding bytes to a message. |
-| [`generate_outbound_message_id`](../../src/send.odin#L2482) | Generate a WhatsApp outbound message ID using random bytes. |
-| [`socket_same_device`](../../src/send.odin#L2488) | Compare the user, device and addressing domain of two device JIDs. |
-| [`socket_send_primary_device_message`](../../src/send.odin#L2503) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
-| [`message_stanza_extras`](../../src/send.odin#L2696) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
-| [`message_reaction`](../../src/send.odin#L2746) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
-| [`message_media`](../../src/send.odin#L2710) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
-| [`message_native_flow`](../../src/send.odin#L2782) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
-| [`stanza_extras_type`](../../src/send.odin#L2829) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
-| [`stanza_extras_append`](../../src/send.odin#L2847) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
+| [`group_recipient_token`](../../src/send.odin#L1506) | Write a user without their device as a compact name for the saved recipient list. |
+| [`group_recipients_encode`](../../src/send.odin#L1535) | Build the owned list of people a group message is encrypted for. |
+| [`group_recipient_listed`](../../src/send.odin#L1565) | Report whether a JID, under its phone number or recorded LID, is on a saved recipient list. |
+| [`group_recipients_stored`](../../src/send.odin#L1592) | Return an owned copy of the recipient list saved with a message. |
+| [`socket_group_content_stage`](../../src/send.odin#L1621) | Stage the original message content, destination and group recipients for future retry. |
+| [`socket_group_existing_send`](../../src/send.odin#L1662) | Recognize an existing message ID and replay a pending send when appropriate. |
+| [`socket_group_existing_intent`](../../src/send.odin#L1694) | Check that stored content and destination match the requested message ID. |
+| [`socket_group_pending_replay`](../../src/send.odin#L1745) | Write the saved wire bytes for a pending outbound message. |
+| [`socket_group_outbound_commit`](../../src/send.odin#L1815) | Durably commit the outbound intent, wire bytes and encryption state. |
+| [`socket_group_dispatch`](../../src/send.odin#L1841) | Choose a message ID, encode and commit the stanza, then send it. |
+| [`socket_group_payload_send`](../../src/send.odin#L1909) | Pad and encrypt the group payload and stage the updated sender chain. |
+| [`socket_group_send_prepared`](../../src/send.odin#L1953) | Prepare sender keys and participant distributions before dispatch. |
+| [`socket_group_members_without`](../../src/send.odin#L2083) | Join a group's device list without the devices strict mode refused. |
+| [`socket_stage_session`](../../src/send.odin#L2103) | Serialize and stage a pairwise Signal session in the candidate store. |
+| [`socket_outgoing_session`](../../src/send.odin#L2143) | Load an outbound session. Sends establish missing ones with `socket_sessions_prefetch` first, so this never queries the network. |
+| [`socket_sessions_prefetch`](../../src/send.odin#L2180) | Before a send copies the store, query keys for devices with no session and commit each session in its own short transaction. Lists devices refused under strict mode. |
+| [`socket_session_establish`](../../src/send.odin#L2233) | Check a fetched bundle against the pin and commit a new session for it, with no network wait between the copy and the commit. |
+| [`socket_devices_without`](../../src/send.odin#L2309) | Remove refused devices from a device list, keeping its order. |
+| [`socket_outgoing_identity_validate`](../../src/send.odin#L2322) | Check the recipient identity against the stored identity pin. |
+| [`socket_outgoing_identity_change`](../../src/send.odin#L2341) | Trust a fetched bundle's new key, or under strict mode report the change and refuse the device. |
+| [`socket_outgoing_session_cached`](../../src/send.odin#L2376) | Decode a cached session and check its remote identity. |
+| [`socket_outgoing_keys_query`](../../src/send.odin#L2396) | Query the encryption key bundle for a destination device. |
+| [`socket_group_devices`](../../src/send.odin#L2425) | Collect the group's users and query their eligible devices. |
+| [`socket_group_users_collect`](../../src/send.odin#L2491) | Build the distinct user addresses needed for group device discovery. |
+| [`socket_group_devices_append`](../../src/send.odin#L2543) | Append eligible device JIDs while excluding the sending device. |
+| [`socket_group_devices_batch`](../../src/send.odin#L2584) | Query one batch of users and append the devices in the response. |
+| [`pad_outbound_message`](../../src/send.odin#L2636) | Append a randomly chosen length of repeated padding bytes to a message. |
+| [`generate_outbound_message_id`](../../src/send.odin#L2649) | Generate a WhatsApp outbound message ID using random bytes. |
+| [`socket_same_device`](../../src/send.odin#L2655) | Compare the user, device and addressing domain of two device JIDs. |
+| [`socket_send_primary_device_message`](../../src/send.odin#L2670) | Encrypt a control message for the primary device and durably stage its ciphertext before writing. |
+| [`message_stanza_extras`](../../src/send.odin#L2863) | Work out the poll meta, the native flow biz child, whether the payload is a reaction, and the stanza type it needs. |
+| [`message_reaction`](../../src/send.odin#L2913) | Report a reaction or encrypted reaction message at the top level or inside wrappers. |
+| [`message_media`](../../src/send.odin#L2877) | Report a message kind both upstreams send with type media, at the top level or inside its wrappers. |
+| [`message_native_flow`](../../src/send.odin#L2949) | Find an interactive message with native flow buttons at the top level or inside wrappers. |
+| [`stanza_extras_type`](../../src/send.odin#L2996) | Choose the stanza type: reaction, poll, media for the kinds both upstreams treat as media, or text. |
+| [`stanza_extras_append`](../../src/send.odin#L3014) | Append the poll meta and the native flow biz child a payload needs to a stanza. |
 
 <a id="file-src-signal-odin"></a>
 

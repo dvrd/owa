@@ -143,7 +143,7 @@ child_write_stage :: proc(directory, stage: string) {
 	boundary("after-intent", stage)
 	intent_write(f, directory, .Queued)
 	assert(
-		wa.socket_group_outbound_commit(&f.socket, FIXED_GROUP, "", FIXED_ID, transmute([]u8)PAYLOAD, transmute([]u8)PACKET).kind ==
+		wa.socket_group_outbound_commit(&f.socket, FIXED_GROUP, "", FIXED_ID, "", "", transmute([]u8)PAYLOAD, transmute([]u8)PACKET).kind ==
 		.None,
 	)
 	boundary("after-pending-wire", stage)

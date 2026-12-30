@@ -187,8 +187,42 @@ identity_address_of_user :: proc(address, base: string) -> bool {
 	return true
 }
 
+// Whether a group's stored recipient devices include address or, when
+// whole_user is set, any device of it.
+identity_membership_includes :: proc(
+	store: ^State_Store,
+	members, address: string,
+	whole_user: bool,
+) -> (
+	bool,
+	Socket_Error,
+) {
+	rest := members
+
+	for device in strings.split_iterator(&rest, "\n") {
+		// The group may list the device under its LID.
+		member, address_error := socket_signal_address_store(store, device)
+		if address_error.kind == .Allocation_Failed {
+			return false, address_error
+		}
+
+		if address_error.kind != .None {
+			continue
+		}
+		defer delete(member)
+
+		if member == address || whole_user && identity_address_of_user(member, address) {
+			return true, {}
+		}
+	}
+
+	return false, {}
+}
+
 // Delete the sessions, sender keys and, when pins is set, identity pins that
 // belong to address (exact) or, when whole_user is set, to any device of it.
+// This account's sender key of a group they receive loses its membership, so
+// the next send to the group makes a new key the old installation never had.
 identity_records_delete :: proc(
 	store: ^State_Store,
 	address: string,
@@ -223,6 +257,20 @@ identity_records_delete :: proc(
 		}
 
 		matched := owner == address if !whole_user else identity_address_of_user(owner, address)
+		if !matched && record.kind == .Sender_Key_Membership {
+			included, member_error := identity_membership_includes(
+				store,
+				cast(string)record.data,
+				address,
+				whole_user,
+			)
+			if member_error.kind != .None {
+				return 0, member_error
+			}
+
+			matched = included
+		}
+
 		if !matched {
 			continue
 		}
